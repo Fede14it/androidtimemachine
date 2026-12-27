@@ -8,6 +8,9 @@
 set -eu
 sdk=${ANDROID_HOME:?set ANDROID_HOME}
 PATH=$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH
+# Without it avdmanager and the emulator can look in different places, for example when XDG_CONFIG_HOME is set.
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+mkdir -p "$ANDROID_AVD_HOME"
 command=${1:-}
 
 case $command in
@@ -21,6 +24,9 @@ case $command in
     log=${EMULATOR_LOG:-/tmp/emulator-$name.log}
     nohup emulator -avd "$name" -wipe-data -no-window -no-audio -no-boot-anim -no-snapshot \
       -gpu swiftshader_indirect -memory 3072 -cores 2 -partition-size 6144 >"$log" 2>&1 &
+    pid=$!
+    sleep 5
+    kill -0 $pid 2>/dev/null || { echo "L'emulatore non è partito:" >&2; tail -30 "$log" >&2; exit 1; }
     if ! timeout 420 sh -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'; then
       echo "Android non si è avviato:" >&2; tail -30 "$log" >&2; exit 1
     fi
