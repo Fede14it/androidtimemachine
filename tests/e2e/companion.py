@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +85,23 @@ def sha_on_phone(phone: Phone, path: str) -> str:
     return phone.shell("sha256sum", path).split()[0]
 
 
+def call(phone: Phone, number: str) -> None:
+    phone.adb("emu", "gsm", "call", number)
+    time.sleep(3)
+    phone.adb("emu", "gsm", "cancel", number)
+
+
+def arrives(phone: Phone, uri: str, text: str, send: Callable[[], object]) -> None:
+    """Sends until Android itself has the item: only then a backup without it is a fault of the app."""
+    for _ in range(12):
+        send()
+        for _ in range(10):
+            if text in phone.shell("content", "query", "--uri", uri):
+                return
+            time.sleep(1)
+    raise AssertionError(f"{text} never reached {uri}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", default="http://127.0.0.1:8080")
@@ -120,10 +138,12 @@ def main() -> None:
             file.write_bytes(content)
         for folder in Path(temporary).iterdir():
             phone.adb("push", str(folder), "/sdcard/")
-    phone.adb("emu", "sms", "send", "3331234567", "Ciao dal test")
-    phone.adb("emu", "gsm", "call", "3337654321")
-    time.sleep(3)
-    phone.adb("emu", "gsm", "cancel", "3337654321")
+    # The simulated modem loses what arrives before Android is registered on the network.
+    arrives(
+        phone, "content://sms", "Ciao dal test",
+        lambda: phone.adb("emu", "sms", "send", "3331234567", "Ciao dal test"),
+    )  # fmt: skip
+    arrives(phone, "content://call_log/calls", "3337654321", lambda: call(phone, "3337654321"))
     contacts = "content://com.android.contacts"
     phone.shell(
         "content",
