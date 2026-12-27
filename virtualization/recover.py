@@ -12,6 +12,7 @@ It uses adb on this machine, and only touches the emulator given with --serial. 
 """
 
 import argparse
+import hashlib
 import json
 import os
 import shlex
@@ -105,9 +106,14 @@ def recover_files(server: Server, phone: Phone, backup: str, folder: Path) -> di
     for top in sorted(root.iterdir()):
         # Android/media belongs to the applications and cannot be written in advance.
         phone.adb("push", "-a", str(top), "/sdcard/", check=top.name != "Android")
-    listed = phone.shell("find", "/sdcard", "-type", "f").splitlines()
-    present = {line.strip().removeprefix("/sdcard/") for line in listed}
-    missing = [str(file.relative_to(root)) for file in files if str(file.relative_to(root)) not in present]
+    # Compared by content. /sdcard is a link, which find would not follow if it were named.
+    listed = phone.adb("shell", "cd /sdcard && find . -type f -exec sha256sum {} +", check=False)
+    present = {line[66:].removeprefix("./"): line[:64] for line in listed.splitlines()}
+    missing = []
+    for file in files:
+        path = str(file.relative_to(root))
+        if present.get(path) != hashlib.sha256(file.read_bytes()).hexdigest():
+            missing.append(path)
     phone.shell(
         "content",
         "call",

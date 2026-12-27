@@ -121,7 +121,7 @@ jobs:
           adb shell am start -W -n org.androidtimemachine.companion/.ui.MainActivity
           sleep 5; adb exec-out screencap -p > screenshots/companion.png
       - if: failure()
-        run: docker compose logs --tail 200 api worker | grep -v /api/health; tail -50 /tmp/emulator-*.log
+        run: docker compose logs --tail 200 api worker | grep -v /api/health; tail -n 50 /tmp/emulator-*.log
       - if: always()
         uses: actions/upload-artifact@v4
         with:
