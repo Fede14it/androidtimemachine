@@ -144,7 +144,8 @@ def use_the_screen(page: Page, phone_id: str, screenshots: Path) -> None:
     shell(f"am start -W -n {PACKAGE}/.ui.MainActivity")
     time.sleep(5)
     tap(canvas, bounds_of('class="android.widget.EditText"'))
-    page.keyboard.type("scritto dal browser")
+    # At the pace of a person: letters sent all in the same instant did not all reach the companion's field.
+    page.keyboard.type("scritto dal browser", delay=100)
     until(lambda: "scritto dal browser" in on_screen(), "the text typed in the browser did not arrive")
     for name, wide in (("landscape", True), ("portrait", False)):
         page.get_by_role("button", name="Ruota lo schermo").click()
