@@ -1,0 +1,55 @@
+[project]
+name = "android-time-machine"
+version = "0.1.0"
+description = "Self-hosted Android backup server"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi~=0.169",
+  "uvicorn[standard]~=0.58",
+  "sqlalchemy~=2.1",
+  "alembic~=1.20",
+  "psycopg[binary]~=3.3",
+  "pydantic~=2.14",
+  "pydantic-settings~=2.16",
+  "redis~=8.2",
+  "argon2-cffi~=25.1",
+  "pyjwt[crypto]~=2.15",
+  "cryptography>=48",
+  "httpx~=0.29",
+  "zipstream-ng~=1.9",
+  "pillow~=13.0",
+  "pillow-heif~=1.1",
+  "prometheus-client~=0.27",
+]
+
+[dependency-groups]
+dev = ["pytest~=9.2", "pytest-xdist~=3.8", "ruff~=0.17", "mypy~=2.5"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["atm"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "ASYNC"]
+# B008: FastAPI's Depends() defaults. S603/S607: restic is run with a fixed argument list, never a shell.
+ignore = ["B008", "S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+"alembic/*" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+check_untyped_defs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
