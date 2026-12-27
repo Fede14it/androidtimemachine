@@ -110,6 +110,7 @@ jobs:
           python3 tests/e2e/companion.py --app apk/debug/app-debug.apk \
             --tests apk/androidTest/debug/app-debug-androidTest.apk --output backup-id
           virtualization/emulator.sh stop
+          adb kill-server  # The next step checks that no virtual phone opens the adb ports here.
           rm -rf ~/.android/avd/phone.*
       - name: Recover the backup on virtual phones from the dashboard
         run: |
