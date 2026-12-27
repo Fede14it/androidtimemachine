@@ -1,0 +1,8 @@
+scrape_configs:
+  - job_name: android-time-machine
+    metrics_path: /metrics
+    authorization:
+      # The value of ATM_METRICS_TOKEN.
+      credentials_file: /etc/prometheus/atm-token
+    static_configs:
+      - targets: ["api:8000"]

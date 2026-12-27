@@ -1,0 +1,49 @@
+# Prove eseguite
+
+Aggiornato al 27 dicembre 2026. Le prove automatiche si ripetono a ogni modifica (`.github/workflows/ci.yml`).
+
+## Scenari di accettazione
+
+«Client di riferimento» è `scripts/atm_agent.py`, che usa lo stesso protocollo dell'app. «App» è l'APK vero su un
+telefono Android 15 virtuale, contro il server avviato con Docker Compose.
+
+| # | Scenario | Client di riferimento | App |
+| --- | --- | --- | --- |
+| 1 | Registrazione di uno smartphone | Superato | Superato |
+| 2 | Backup iniziale | Superato | Superato |
+| 3 | Modifica di un file | Superato | Superato |
+| 4 | Secondo backup incrementale | Superato | Superato |
+| 5 | Recupero della versione precedente | Superato | Superato |
+| 6 | Recupero di un file cancellato | Superato | Superato |
+| 7 | Ripresa di un invio interrotto | Superato | Superato: rete tolta durante l'invio |
+| 8 | Rilevamento di un backup corrotto | Superato: un repository danneggiato di proposito | Non riguarda l'app |
+| 9 | Ripristino su un secondo dispositivo | Superato | Ripristino sullo stesso telefono superato; su un secondo telefono non provato |
+| 10 | Android virtuale con dati recuperati | | Superato da riga di comando: 17 file identici, contatti, messaggi, chiamate e 4 app reinstallate senza dati |
+| 11 | Consultazione senza il telefono | Superato, anche nel browser | Non riguarda l'app |
+| 12 | Ricostruzione del server da una copia | Superato a mano: 4 backup e 130 file con hash identici | Non riguarda l'app |
+
+In tutti i casi i file ripristinati sono stati confrontati con gli originali tramite SHA-256.
+
+## Altre prove
+
+| Area | Cosa è stato provato |
+| --- | --- |
+| Backend | Test con PostgreSQL, Valkey e restic reali: isolamento tra utenti, ruoli, sessioni, limiti ai tentativi, percorsi malevoli, retention, OIDC con provider simulato, webhook, SMTP e metriche con server locali |
+| Dashboard | Tutte le 17 pagine aperte in Chromium, tema scuro e chiaro, larghezza da telefono, associazione completa, aggiornamento in tempo reale |
+| Docker Compose | Avvio da zero, controlli di salute, copia e ricostruzione |
+| Copia esterna | Cartella locale. Lo script rifiuta di sovrascrivere un'installazione esistente |
+| App | Test unitari di formati, cartelle, esclusioni, percorsi e pianificazione; lint di Android |
+
+## Prove che richiedono altro hardware o accessi
+
+| Prova | Cosa serve |
+| --- | --- |
+| App su Galaxy S26 Ultra: permessi con restrizioni, sospensione di One UI, versione di One UI letta | Il telefono |
+| Primo backup di centinaia di gigabyte e limite di 6 ore al giorno | Il telefono |
+| Lettura del codice QR con la fotocamera | Un telefono |
+| Partenza dei backup automatici durante la notte, con Doze reale | Il telefono, per alcuni giorni |
+| Accesso con Authentik e passaggio da Nginx Proxy Manager | Quelle installazioni |
+| Repository su NFS di TrueNAS e snapshot ZFS | Il NAS |
+| Copia su Google Drive tramite rclone | Un account configurato |
+| Notifiche Telegram | Un bot |
+| Applicazioni di terze parti nell'Android virtuale | Un backup di un telefono reale |

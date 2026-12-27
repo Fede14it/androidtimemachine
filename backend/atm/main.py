@@ -32,7 +32,8 @@ def create_app() -> FastAPI:
         title="Android Time Machine",
         version=__version__,
         lifespan=lifespan,
-        docs_url="/api/docs" if docs else None,
+        # The dashboard serves the interactive page: FastAPI's own loads scripts from a CDN.
+        docs_url=None,
         redoc_url=None,
         openapi_url="/api/openapi.json" if docs else None,
     )

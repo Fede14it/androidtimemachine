@@ -1,0 +1,77 @@
+# App Android
+
+Richiede Android 10 o successivo. Non usa root, servizi Google né librerie proprietarie.
+
+## Installazione
+
+1. Scarica l'APK: per ora è l'allegato `companion-debug` dell'ultima esecuzione della CI, oppure si compila con
+   `cd android && ./gradlew assembleDebug`.
+2. Aprilo sul telefono e consenti l'installazione da quella fonte, oppure usa `adb install app-debug.apk`.
+3. Se Play Protect o la verifica degli sviluppatori bloccano il file, l'installazione con `adb` resta possibile.
+
+La versione di debug è firmata con una chiave diversa a ogni compilazione: per aggiornarla va prima disinstallata.
+
+## Associazione
+
+Nella dashboard: **Dispositivi → Associa telefono**. Inquadra il codice, che vale 10 minuti e una sola volta, poi
+approva il telefono nella stessa pagina. Se la fotocamera non è disponibile, indirizzo e codice si inseriscono a mano.
+
+## Permessi
+
+L'app chiede solo ciò che serve ai contenuti scelti nella pagina **Pianificazioni** della dashboard.
+
+| Permesso | Perché |
+| --- | --- |
+| Accesso a tutti i file | Foto, video, documenti e gli altri file; necessario anche per ripristinarli |
+| Nessuna restrizione della batteria | Backup lunghi a schermo spento |
+| Contatti, Calendario | Esportazione in VCF e ICS |
+| SMS, Registro chiamate | Consultazione dalla dashboard |
+| Posizione, anche in background | Solo se limiti i backup a certe reti: Android la richiede per leggere il nome del Wi-Fi |
+
+Per SMS e chiamate Android può non mostrare la richiesta. In quel caso: **Impostazioni → Applicazioni → Android
+Time Machine → ⋮ → Consenti impostazioni con restrizioni**, poi riprova.
+
+Un permesso mancante non blocca il backup: la categoria viene esclusa e la dashboard ne mostra il motivo.
+
+### Samsung
+
+One UI può sospendere le app poco usate. In **Impostazioni → Batteria → Limiti di utilizzo in background** aggiungi
+l'app a quelle mai sospese.
+
+## Quando partono i backup
+
+L'ora preferita è un desiderio. Android raggruppa i lavori e li rinvia con lo schermo spento, e il backup parte solo quando
+sono vere tutte le condizioni scelte: rete, ricarica, batteria. La dashboard mostra la data dell'ultimo backup e avvisa
+se manca da troppo tempo.
+
+Android concede al massimo 6 ore al giorno di lavoro in primo piano. Un primo backup molto grande può quindi richiedere più
+giorni: riprende sempre da dove era arrivato. Tenere l'app aperta azzera il conteggio.
+
+## Ripristino sul telefono
+
+1. Nella dashboard scegli backup, file e cosa fare se un file esiste già: conservare entrambi, saltare o sovrascrivere.
+2. Apri l'app e conferma con **Ripristina**.
+3. L'esito compare nell'app e nella pagina Ripristino.
+
+I file tornano nella posizione originale. Quelli delle cartelle aggiunte e le esportazioni vanno in
+`Documenti/AndroidTimeMachine`. Se ci sono i contatti compare **Importa i contatti ripristinati**, che apre l'app
+Contatti: controlla che non vengano creati doppioni.
+
+Gli SMS non si possono reimportare: Android lo consente solo all'app predefinita per i messaggi.
+
+## Applicazioni di terze parti
+
+- **WhatsApp**: *Esporta chat* e salva il file in Download o Documenti. La dashboard mostra le chat esportate.
+- **Smart Switch**, **Signal** e altre app con una propria esportazione: aggiungi la loro cartella con **Aggiungi cartella**.
+
+## APK firmato
+
+La chiave di firma non sta nel repository. Per creare un APK di rilascio:
+
+```sh
+keytool -genkeypair -keystore ~/atm.jks -alias atm -keyalg RSA -keysize 4096 -validity 10000
+export ATM_KEYSTORE=~/atm.jks ATM_KEYSTORE_PASSWORD=... ATM_KEY_ALIAS=atm ATM_KEY_PASSWORD=...
+cd android && ./gradlew assembleRelease
+```
+
+Conserva la chiave: senza, un aggiornamento richiede di disinstallare l'app.
