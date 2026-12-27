@@ -86,13 +86,14 @@ def foreground() -> str:
 
 
 def on_screen() -> str:
-    shell("uiautomator dump /data/local/tmp/ui.xml")
-    return shell("cat /data/local/tmp/ui.xml")
+    shell("rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml")
+    return shell("cat /data/local/tmp/ui.xml || true")  # No file while the screen is still moving.
 
 
-def shows_number() -> bool:
-    """Only the open contact shows it: the app stays in the same activity, so that cannot be the proof."""
-    return any(NUMBER in re.sub(r"\D", "", text) for text in re.findall(r' text="([^"]+)"', on_screen()))
+def contact_open() -> bool:
+    """The app stays in the same activity, so only what is on the screen tells the open contact from the list."""
+    values = re.findall(r'="([^"]+)"', on_screen())
+    return "Contact settings" in values or any(NUMBER in re.sub(r"\D", "", value) for value in values)
 
 
 def use_the_screen(page: Page, phone_id: str, screenshots: Path) -> None:
@@ -114,14 +115,14 @@ def use_the_screen(page: Page, phone_id: str, screenshots: Path) -> None:
 
     box = canvas.bounding_box()
     assert box
-    assert not shows_number(), "the contact is already open"
+    assert not contact_open(), "the contact is already open"
     canvas.click(
         position={
             "x": (left + right) / 2 / width * box["width"],
             "y": (top + bottom) / 2 / height * box["height"],
         }
     )
-    until(shows_number, "a click on the canvas did not open the contact")
+    until(contact_open, "a click on the canvas did not open the contact")
     page.screenshot(path=str(screenshots / "contact.png"), full_page=True)
     page.get_by_role("button", name="Home", exact=True).click()
     until(lambda: "auncher" in foreground(), "the Home button did not work")
@@ -173,6 +174,7 @@ def main() -> None:
             use_the_screen(page, phone_id, options.screenshots)
         except Exception:
             page.screenshot(path=str(options.screenshots / "failure.png"), full_page=True)
+            print("On the phone:", re.findall(r'(?:text|content-desc)="([^"]+)"', on_screen()), flush=True)
             raise
         browser.close()
 
