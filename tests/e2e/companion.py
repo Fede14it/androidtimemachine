@@ -12,6 +12,7 @@ import random
 import re
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -69,6 +70,15 @@ def published(server: Server, backup: str) -> dict[str, Any]:
 def run_backup(server: Server, phone: Phone, device: str) -> dict[str, Any]:
     instrument(phone, "backup")
     return published(server, server.json(f"/backups?device_id={device}")[0]["id"])
+
+
+def cut_network_during_upload(server: Server, phone: Phone, device: str, previous: str) -> None:
+    for _ in range(300):
+        latest = server.json(f"/backups?device_id={device}&limit=1")[0]
+        if latest["id"] != previous and latest["uploaded_bytes"] > 5_000_000:
+            phone.shell("cmd", "connectivity", "airplane-mode", "enable")
+            return
+        time.sleep(0.3)
 
 
 def sha_on_phone(phone: Phone, path: str) -> str:
@@ -206,15 +216,18 @@ def main() -> None:
         expected = hashlib.sha256(Path(file.name).read_bytes()).hexdigest()
     # Slow enough for the network to disappear halfway.
     server.patch(f"/devices/{device['id']}", {"policy": {**policy, "max_upload_kbps": 32_000}})
-    cut = "sleep 8; svc wifi disable; svc data disable; sleep 8; svc data enable; svc wifi enable"
-    phone.shell("sh", "-c", f"({cut}) >/dev/null 2>&1 &")
+    cutter = threading.Thread(
+        target=cut_network_during_upload, args=(server, phone, device["id"], second["id"])
+    )
+    cutter.start()
     try:
         instrument(phone, "backup", tolerate="yes")
-        raise SystemExit(
-            "The network was cut, and yet the backup was not interrupted: the test proves nothing"
-        )
+        raise SystemExit("The backup was not interrupted: the test proves nothing")
     except Interrupted:
         pass
+    finally:
+        cutter.join()
+        phone.shell("cmd", "connectivity", "airplane-mode", "disable")
     server.patch(f"/devices/{device['id']}", {"policy": policy})
     time.sleep(15)
     third = run_backup(server, phone, device["id"])
