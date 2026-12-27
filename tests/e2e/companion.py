@@ -7,7 +7,6 @@ Expects a server at --server, a running emulator and the two APKs. See .github/w
 import argparse
 import hashlib
 import json
-import os
 import random
 import re
 import sys
@@ -95,7 +94,7 @@ def main() -> None:
     parser.add_argument("--tests", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="where to write the id of the last backup")
     options = parser.parse_args()
-    server = Server(options.server, options.user, os.environ["ATM_PASSWORD"])
+    server = Server(options.server, options.user)
     phone = Phone(options.serial)
 
     phone.adb("install", "-r", str(options.app))
