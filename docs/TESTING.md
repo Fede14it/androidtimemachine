@@ -9,16 +9,16 @@ telefono Android 15 virtuale, contro il server avviato con Docker Compose.
 
 | # | Scenario | Client di riferimento | App |
 | --- | --- | --- | --- |
-| 1 | Registrazione di uno smartphone | Superato | @1 |
-| 2 | Backup iniziale | Superato | @2 |
-| 3 | Modifica di un file | Superato | @3 |
-| 4 | Secondo backup incrementale | Superato | @4 |
-| 5 | Recupero della versione precedente | Superato | @5 |
-| 6 | Recupero di un file cancellato | Superato | @6 |
-| 7 | Ripresa di un invio interrotto | Superato | @7 |
+| 1 | Registrazione di uno smartphone | Superato | In corso |
+| 2 | Backup iniziale | Superato | In corso |
+| 3 | Modifica di un file | Superato | In corso |
+| 4 | Secondo backup incrementale | Superato | In corso |
+| 5 | Recupero della versione precedente | Superato | In corso |
+| 6 | Recupero di un file cancellato | Superato | In corso |
+| 7 | Ripresa di un invio interrotto | Superato | In corso |
 | 8 | Rilevamento di un backup corrotto | Superato: un repository danneggiato di proposito | Non riguarda l'app |
-| 9 | Ripristino su un secondo dispositivo | Superato | @9 |
-| 10 | Android virtuale con dati recuperati | | @10 |
+| 9 | Ripristino su un secondo dispositivo | Superato | In corso |
+| 10 | Android virtuale con dati recuperati | | In corso |
 | 11 | Consultazione senza il telefono | Superato, anche nel browser | Non riguarda l'app |
 | 12 | Ricostruzione del server da una copia | Superato a mano: 4 backup e 130 file con hash identici | Non riguarda l'app |
 

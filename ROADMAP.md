@@ -9,7 +9,7 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | --- | --- |
 | Fattibilità, matrice di compatibilità, architettura, schema, API, modello delle minacce | Fatto |
 | Scelta del motore e prova degli snapshot senza copia in chiaro | Fatto |
-| Prototipo di Android virtuale con dati recuperati | @PROTO |
+| Prototipo di Android virtuale con dati recuperati | Scritto, prova in corso |
 
 ## Fase 1: MVP
 
@@ -18,7 +18,7 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | Backend, database, autenticazione, dashboard | Fatto |
 | Registrazione, approvazione e revoca dei telefoni | Fatto |
 | Invio a blocchi, backup incrementali, versioni, consultazione, recupero dei file | Fatto |
-| App Android: compilazione, associazione, backup, ripristino | @APP |
+| App Android: compilazione, associazione, backup, ripristino | Compilazione fatta; prova su telefono virtuale in corso |
 | App Android su un Galaxy reale | Da fare: serve il telefono |
 
 ## Fase 2: funzionalità avanzate
