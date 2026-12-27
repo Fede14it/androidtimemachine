@@ -1,0 +1,14 @@
+# Only the services needed to develop on the host:
+#   docker compose -f docker-compose.dev.yml up -d
+name: android-time-machine-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: atm, POSTGRES_DB: atm, POSTGRES_PASSWORD: atm }
+    ports: ["127.0.0.1:55432:5432"]
+    tmpfs: ["/var/lib/postgresql/data"]
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports: ["127.0.0.1:56379:6379"]

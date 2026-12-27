@@ -1,0 +1,13 @@
+# Changelog
+
+Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e il progetto usa il
+[versionamento semantico](https://semver.org/lang/it/).
+
+## [Non rilasciato]
+
+### Aggiunto
+
+- Server con backup incrementali e versionati su restic, API, dashboard web e notifiche.
+- App Android companion.
+- Script per la copia e la ricostruzione del server.
+- Prototipo di recupero di un backup in un emulatore Android.

@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: atm, POSTGRES_DB: atm, POSTGRES_PASSWORD: atm }
+        ports: ["55432:5432"]
+        options: --health-cmd "pg_isready -U atm" --health-interval 5s --health-retries 10
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports: ["56379:6379"]
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Install restic and the dependencies
+        run: |
+          id=$(docker create restic/restic:0.20.0)
+          sudo docker cp "$id:/usr/bin/restic" /usr/local/bin/restic
+          docker rm "$id"
+          pip install uv==0.9.18
+          uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy atm
+      - run: uv run pytest -q -n 2
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  android:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: android } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: companion-debug
+          path: android/app/build/outputs/apk/**/*.apk
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-reports
+          path: android/app/build/reports
+
+  # The real app on a virtual phone against the real stack, then the backup recovered on another virtual phone.
+  phone:
+    needs: [backend, frontend, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: companion-debug, path: apk }
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the server
+        run: |
+          scripts/init-env.sh
+          sed -i -e 's/^ATM_COOKIE_SECURE=.*/ATM_COOKIE_SECURE=false/' -e 's|^ATM_PUBLIC_URL=.*|ATM_PUBLIC_URL=http://10.0.2.2:8080|' \
+            -e "s/^ATM_UID=.*/ATM_UID=$(id -u)/" -e "s/^ATM_GID=.*/ATM_GID=$(id -g)/" .env
+          mkdir -p data work
+          docker compose up -d --build --wait || { docker compose logs; exit 1; }
+          password=$(sed -n 's/^ATM_ADMIN_PASSWORD=//p' .env)
+          echo "::add-mask::$password"
+          echo "ATM_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "PATH=$ANDROID_HOME/platform-tools:$PATH" >> "$GITHUB_ENV"
+      - name: Back up and restore a virtual phone
+        run: |
+          virtualization/emulator.sh start phone
+          python3 tests/e2e/companion.py --app apk/debug/app-debug.apk \
+            --tests apk/androidTest/debug/app-debug-androidTest.apk --output backup-id
+          virtualization/emulator.sh stop
+      - name: Recover the backup on a clean virtual phone
+        run: |
+          virtualization/emulator.sh start recovery
+          python3 virtualization/recover.py --server http://127.0.0.1:8080 --user admin \
+            --backup "$(cat backup-id)" --report recovery.json
+          python3 tests/e2e/check_recovery.py recovery.json
+          mkdir -p screenshots
+          adb shell am start -W -a android.intent.action.VIEW -d content://com.android.contacts/contacts
+          sleep 5; adb exec-out screencap -p > screenshots/contacts.png
+          adb shell am start -W -n org.androidtimemachine.companion/.ui.MainActivity
+          sleep 5; adb exec-out screencap -p > screenshots/companion.png
+      - if: failure()
+        run: docker compose logs --tail 200 api worker; tail -50 /tmp/emulator-*.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-test
+          path: |
+            recovery.json
+            screenshots

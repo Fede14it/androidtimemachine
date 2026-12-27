@@ -1,0 +1,104 @@
+name: android-time-machine
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+x-backend: &backend
+  <<: *hardening
+  image: android-time-machine-backend:${ATM_VERSION:-latest}
+  build: ./backend
+  # Must be able to write to ATM_DATA_PATH, which matters above all on NFS.
+  user: "${ATM_UID:-10001}:${ATM_GID:-10001}"
+  read_only: true
+  tmpfs: ["/tmp"]
+  env_file: .env
+  environment: &backend-environment
+    ATM_DATABASE_URL: postgresql+psycopg://atm:${POSTGRES_PASSWORD:?run scripts/init-env.sh}@db:5432/atm
+    ATM_REDIS_URL: redis://valkey:6379/0
+    ATM_DATA_DIR: /data
+    ATM_STAGING_DIR: /work/staging
+    ATM_CACHE_DIR: /work/cache
+  volumes:
+    - ${ATM_DATA_PATH:-./data}:/data
+    - ${ATM_WORK_PATH:-./work}:/work
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_USER: atm
+      POSTGRES_DB: atm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["db:/var/lib/postgresql/data"]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atm"]
+      interval: 5s
+      retries: 20
+
+  valkey:
+    <<: *hardening
+    image: valkey/valkey:8-alpine
+    # Only live events, rate limits and short-lived tickets: nothing to persist.
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb"]
+    user: "999:1000"
+    read_only: true
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    networks: [internal]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    networks: [internal, egress]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 15s
+      start_period: 20s
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "atm.worker"]
+    networks: [internal, egress]
+    # Lets a running backup finish instead of repeating it at the next start.
+    stop_grace_period: 10m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+
+  web:
+    <<: *hardening
+    image: android-time-machine-web:${ATM_VERSION:-latest}
+    build: ./frontend
+    environment:
+      ATM_TRUSTED_PROXY: ${ATM_TRUSTED_PROXY:-127.0.0.1}
+    ports: ["${ATM_BIND:-127.0.0.1}:${ATM_PORT:-8080}:8080"]
+    networks: [internal, egress]
+    depends_on:
+      api: { condition: service_healthy }
+
+networks:
+  # Database and Valkey cannot reach, or be reached from, anything outside.
+  internal:
+    internal: true
+  # OIDC, webhooks, Telegram and e-mail.
+  egress:
+
+volumes:
+  db:
