@@ -1,0 +1,221 @@
+"""Virtual phones that show the content of a backup. The work is done by virtualization/orchestrator.py."""
+
+import asyncio
+import uuid
+from datetime import timedelta
+from typing import Annotated, Any, Literal
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect, status
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from websockets.asyncio.client import connect
+from websockets.exceptions import WebSocketException
+
+from atm.api.system import websocket_identity
+from atm.config import get_settings
+from atm.db import session_scope
+from atm.deps import CurrentUser, Db, Writer, audit, readable_devices
+from atm.engine.snapshot import versions_at
+from atm.models import Backup, BackupStatus, Device, FileVersion, VirtualPhone, utcnow
+from atm.security import issue_jwt
+
+router = APIRouter(prefix="/api/v1/virtual", tags=["virtual"])
+# Enough to copy a large backup; the token reads that backup only.
+RECOVERY_LIFETIME = timedelta(hours=12)
+
+
+class PhoneBody(BaseModel):
+    backup_id: uuid.UUID
+    name: str = Field(min_length=1, max_length=100)
+    # Without it the applications found in the backup cannot reach anything.
+    network: bool = False
+    # None keeps the phone until it is deleted.
+    expires_hours: int | None = Field(24, ge=1, le=24 * 30)
+
+
+def _headers() -> dict[str, str]:
+    token = get_settings().virtual_token
+    return {"Authorization": f"Bearer {token.get_secret_value() if token else ''}"}
+
+
+def _call(method: str, path: str, body: Any = None, timeout: float = 15) -> Any:
+    base = get_settings().virtual_url
+    if base is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Il servizio dei telefoni virtuali non è configurato.")
+    try:
+        answer = httpx.request(
+            method, base.rstrip("/") + path, json=body, headers=_headers(), timeout=timeout, trust_env=False
+        )
+    except httpx.HTTPError as exc:
+        message = "Il servizio dei telefoni virtuali non risponde."
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, message) from exc
+    if answer.status_code == 409:
+        raise HTTPException(status.HTTP_409_CONFLICT, answer.json()["detail"])
+    if answer.status_code == 404:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Virtual phone not found")
+    if not answer.is_success:
+        message = f"Il servizio dei telefoni virtuali ha risposto {answer.status_code}."
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, message)
+    return answer.json() if answer.content else None
+
+
+def _owned_phone(phone_id: uuid.UUID, user: Writer, db: Db) -> VirtualPhone:
+    phone = db.get(VirtualPhone, phone_id)
+    if phone is None or phone.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Virtual phone not found")
+    return phone
+
+
+OwnedPhone = Annotated[VirtualPhone, Depends(_owned_phone)]
+STATE = ("status", "step", "error", "report", "snapshots")
+
+
+@router.get("")
+def list_phones(user: CurrentUser, db: Db) -> dict[str, Any]:
+    if get_settings().virtual_url is None:
+        return {"available": False, "reason": "not_configured", "phones": []}
+    rows = db.execute(
+        select(VirtualPhone, Backup, Device)
+        .join(Backup, Backup.id == VirtualPhone.backup_id)
+        .join(Device, Device.id == Backup.device_id)
+        .where(VirtualPhone.user_id == user.id)
+        .order_by(VirtualPhone.created_at.desc())
+    ).all()
+    try:
+        service = _call("GET", "/status", timeout=5)
+    except HTTPException:
+        service = None
+    states = {phone["id"]: phone for phone in service["phones"]} if service else {}
+    unknown: dict[str, Any] = {"status": "missing" if service else "unreachable", "snapshots": []}
+    fields = ("id", "name", "network", "created_at", "expires_at")
+    return {
+        "available": service is not None,
+        "reason": None if service else "unreachable",
+        "service": {key: service[key] for key in ("free_disk_bytes", "max_running", "android_api")}
+        if service
+        else None,
+        "phones": [
+            {
+                **{field: getattr(phone, field) for field in fields},
+                "backup_id": backup.id,
+                "backup_seq": backup.seq,
+                "backup_at": backup.started_at,
+                "device_name": device.name,
+                **{key: states.get(str(phone.id), unknown).get(key) for key in STATE},
+            }
+            for phone, backup, device in rows
+        ],
+    }
+
+
+@router.post("", status_code=201)
+def create_phone(body: PhoneBody, request: Request, user: Writer, db: Db) -> dict[str, Any]:
+    backup = db.scalar(select(Backup).join(Device).where(Backup.id == body.backup_id, readable_devices(user)))
+    if backup is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Backup not found")
+    if backup.status != BackupStatus.PUBLISHED or backup.seq is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Backup has no available content")
+    files_bytes = db.scalar(
+        select(func.coalesce(func.sum(FileVersion.size), 0)).where(
+            versions_at(backup.device_id, backup.seq), FileVersion.path.startswith("storage/")
+        )
+    )
+    expires_at = utcnow() + timedelta(hours=body.expires_hours) if body.expires_hours else None
+    phone = VirtualPhone(
+        user_id=user.id, backup_id=backup.id, name=body.name, network=body.network, expires_at=expires_at
+    )
+    db.add(phone)
+    db.flush()
+    _call("POST", "/phones", {
+        "id": str(phone.id), "backup": str(backup.id), "network": body.network,
+        "files_bytes": int(files_bytes or 0), "expires_at": expires_at.timestamp() if expires_at else None,
+        "token": issue_jwt("recovery", user.id, RECOVERY_LIFETIME, backup=str(backup.id)),
+    })  # fmt: skip
+    audit(
+        db,
+        request,
+        user.username,
+        "virtual_phone_created",
+        phone.id,
+        backup=str(backup.id),
+        network=body.network,
+    )
+    db.commit()
+    return {"id": phone.id}
+
+
+@router.post("/{phone_id}/{action}", status_code=202)
+def change_phone(
+    phone: OwnedPhone, action: Literal["start", "stop"], request: Request, user: CurrentUser, db: Db
+) -> None:
+    _call("POST", f"/phones/{phone.id}/{action}")
+    audit(db, request, user.username, f"virtual_phone_{action}", phone.id)
+    db.commit()
+
+
+@router.delete("/{phone_id}", status_code=204)
+def delete_phone(phone: OwnedPhone, request: Request, user: CurrentUser, db: Db) -> None:
+    try:
+        # A phone that is writing its disk needs a while to stop.
+        _call("DELETE", f"/phones/{phone.id}", timeout=60)
+    except HTTPException as exc:
+        if exc.status_code != status.HTTP_404_NOT_FOUND:
+            raise
+    audit(db, request, user.username, "virtual_phone_deleted", phone.id)
+    db.delete(phone)
+    db.commit()
+
+
+@router.post("/{phone_id}/snapshots/{name}/{action}", status_code=204)
+def snapshot(phone: OwnedPhone, name: str, action: Literal["save", "load", "delete"]) -> None:
+    if not name.replace("-", "").isalnum() or not name.isascii():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid snapshot name")
+    _call("POST", f"/phones/{phone.id}/snapshots/{name}/{action}", timeout=600)
+
+
+def _may_watch(phone_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    with session_scope() as db:
+        phone = db.get(VirtualPhone, phone_id)
+        return phone is not None and phone.user_id == user_id
+
+
+@router.websocket("/{phone_id}/screen")
+async def screen(socket: WebSocket, phone_id: uuid.UUID) -> None:
+    """Video to the browser, touches and keys back. The browser never talks to the other machine."""
+    identity = await websocket_identity(socket)
+    if identity is None:
+        return
+    base = get_settings().virtual_url
+    if base is None or not await run_in_threadpool(_may_watch, phone_id, identity[0]):
+        await socket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+    url = f"ws{base.rstrip('/').removeprefix('http')}/phones/{phone_id}/screen"
+
+    async def show(phone: Any) -> None:
+        async for packet in phone:
+            await socket.send_bytes(packet)
+
+    async def control(phone: Any) -> None:
+        while True:
+            await phone.send(await socket.receive_text())
+
+    try:
+        async with connect(url, additional_headers=_headers(), max_size=16 * 1024**2, proxy=None) as phone:
+            tasks = [asyncio.create_task(show(phone)), asyncio.create_task(control(phone))]
+            # Bounded like the access token: the page reconnects with a fresh one.
+            await asyncio.wait(
+                tasks,
+                timeout=get_settings().access_token_minutes * 60,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+    except (OSError, WebSocketException):
+        pass
+    try:
+        await socket.close(code=status.WS_1001_GOING_AWAY)
+    except (RuntimeError, WebSocketDisconnect):
+        pass  # The browser left first.

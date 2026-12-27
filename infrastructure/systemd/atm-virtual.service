@@ -1,0 +1,22 @@
+# Sulla macchina dei telefoni virtuali, non sul server dei backup. Guida: docs/VIRTUAL_RECOVERY.md
+[Unit]
+Description=Android Time Machine: telefoni virtuali
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=atm
+SupplementaryGroups=kvm
+# ANDROID_HOME, ATM_SERVER, ATM_VIRTUAL_TOKEN, ATM_VIRTUAL_BIND, ...
+EnvironmentFile=/etc/atm-virtual.env
+ExecStart=/opt/androidtimemachine/virtualization/.venv/bin/python /opt/androidtimemachine/virtualization/orchestrator.py
+Restart=on-failure
+# Il primo avvio scarica l'immagine di Android; allo spegnimento Android si chiude con calma.
+TimeoutStopSec=120
+KillMode=mixed
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

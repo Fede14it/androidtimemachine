@@ -24,6 +24,7 @@ from atm.models import (
     PendingEntry,
     RefreshSession,
     Repository,
+    VirtualPhone,
     utcnow,
 )
 from atm.notify import notify
@@ -134,6 +135,8 @@ def _clean_up(db: Session) -> None:
         execution_options=options,
     )
     db.execute(delete(RefreshSession).where(RefreshSession.expires_at < now), execution_options=options)
+    # Expired phones are deleted by the service that runs them, even when this server is off.
+    db.execute(delete(VirtualPhone).where(VirtualPhone.expires_at < now), execution_options=options)
     db.execute(
         delete(Enrollment).where(Enrollment.expires_at < now - timedelta(days=30)), execution_options=options
     )

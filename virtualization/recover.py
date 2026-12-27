@@ -16,24 +16,33 @@ import hashlib
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Any
 
 FILES = "storage"
+# The orchestrator reaches each phone through its own network namespace.
+ADB = shlex.split(os.environ.get("ATM_ADB", "adb"))
 CALL_TYPES = {"incoming": 1, "outgoing": 2, "missed": 3, "rejected": 5, "blocked": 6}
 MESSAGE_TYPES = {"inbox": 1, "sent": 2, "draft": 3, "outbox": 4}
 
 
 class Server:
-    def __init__(self, url: str, username: str, password: str):
+    def __init__(self, url: str, username: str | None):
         self.url = url.rstrip("/")
-        self.token = ""
-        self.token = self.json("/auth/login", {"username": username, "password": password})["access_token"]
+        # The orchestrator receives a token that can only read one backup; a person signs in.
+        self.token = os.environ.get("ATM_TOKEN", "")
+        if not self.token:
+            password = os.environ["ATM_PASSWORD"]
+            self.token = self.json("/auth/login", {"username": username, "password": password})[
+                "access_token"
+            ]
 
     def open(self, path: str, body: Any = None, method: str | None = None) -> Any:
         data = json.dumps(body).encode() if body is not None else None
@@ -69,7 +78,7 @@ class Phone:
             raise SystemExit("Per sicurezza funziona solo con un emulatore, non con un telefono collegato.")
 
     def adb(self, *arguments: str, check: bool = True) -> str:
-        done = subprocess.run(["adb", "-s", self.serial, *arguments], capture_output=True, text=True)
+        done = subprocess.run([*ADB, "-s", self.serial, *arguments], capture_output=True, text=True)
         if check and done.returncode:
             raise RuntimeError(f"adb {arguments[0]}: {(done.stderr or done.stdout).strip()}")
         return done.stdout
@@ -100,7 +109,12 @@ def insert(uri: str, **values: Any) -> str:
 
 
 def recover_files(server: Server, phone: Phone, backup: str, folder: Path) -> dict[str, Any]:
-    server.extract(backup, [FILES], folder)
+    try:
+        server.extract(backup, [FILES], folder)
+    except urllib.error.HTTPError as error:
+        if error.code != 422:
+            raise
+        return {"expected": 0, "recovered": 0, "missing": []}  # The backup has no files.
     root = folder / FILES
     files = [file for file in root.rglob("*") if file.is_file()]
     for top in sorted(root.iterdir()):
@@ -112,8 +126,9 @@ def recover_files(server: Server, phone: Phone, backup: str, folder: Path) -> di
     missing = []
     for file in files:
         path = str(file.relative_to(root))
-        if present.get(path) != hashlib.sha256(file.read_bytes()).hexdigest():
-            missing.append(path)
+        with file.open("rb") as content:
+            if present.get(path) != hashlib.file_digest(content, "sha256").hexdigest():
+                missing.append(path)
     phone.shell(
         "content",
         "call",
@@ -125,6 +140,7 @@ def recover_files(server: Server, phone: Phone, backup: str, folder: Path) -> di
         "external_primary",
         check=False,
     )
+    shutil.rmtree(root)
     return {"expected": len(files), "recovered": len(files) - len(missing), "missing": missing[:100]}
 
 
@@ -222,12 +238,12 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--server", required=True)
-    parser.add_argument("--user", required=True)
+    parser.add_argument("--user", help="not needed with ATM_TOKEN")
     parser.add_argument("--backup", default="latest", help="id of a backup, or the most recent one")
     parser.add_argument("--serial", default="emulator-5554")
     parser.add_argument("--report", type=Path, required=True)
     options = parser.parse_args()
-    server = Server(options.server, options.user, os.environ["ATM_PASSWORD"])
+    server = Server(options.server, options.user)
     phone = Phone(options.serial)
     if options.backup == "latest":
         options.backup = server.json("/backups?published_only=true&limit=1")[0]["id"]
@@ -244,6 +260,7 @@ def main() -> int:
             "messages": lambda: recover_messages(server, phone, options.backup),
             "apps": lambda: recover_apps(server, phone, options.backup, folder),
         }.items():
+            print(f"step: {part}", file=sys.stderr, flush=True)
             try:
                 report[part] = run()
             except Exception as error:  # One part must not hide the outcome of the others.

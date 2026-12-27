@@ -15,7 +15,7 @@ singoli file e una dashboard web in italiano. Funziona senza root e senza serviz
   messaggi, chiamate, applicazioni e differenze tra due date.
 - **Ripristino** di singoli file nel browser oppure sul telefono, con verifica di ogni file e senza
   sovrascrivere nulla senza consenso.
-- **Android virtuale** (sperimentale): uno script ricrea in un emulatore la parte recuperabile di un backup.
+- **Android virtuale** (sperimentale): la dashboard apre un backup in un Android pulito e isolato, da usare nel browser.
 
 ## Cosa non può fare
 

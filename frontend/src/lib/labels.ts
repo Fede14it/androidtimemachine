@@ -50,3 +50,16 @@ export const PERMISSIONS: Record<string, string> = {
   all_files: 'Accesso a tutti i file', contacts: 'Contatti', calendar: 'Calendario', sms: 'SMS',
   call_log: 'Registro chiamate', notifications: 'Notifiche', battery_unrestricted: 'Batteria senza restrizioni',
 }
+export const VIRTUAL_STATUS: Record<string, [string, Tone]> = {
+  creating: ['Creazione', 'info'], starting: ['Avvio di Android', 'info'], recovering: ['Recupero dei dati', 'info'],
+  running: ['Acceso', 'good'], stopping: ['Spegnimento', 'info'], stopped: ['Spento', 'muted'],
+  failed: ['Non riuscito', 'bad'], missing: ['Non più presente', 'muted'], unreachable: ['Stato sconosciuto', 'warn'],
+}
+export const VIRTUAL_PARTS: Record<string, string> = {
+  files: 'File', contacts: 'Contatti', calls: 'Chiamate', messages: 'SMS', apps: 'Applicazioni, senza i loro dati',
+}
+export const VIRTUAL_STEP: Record<string, string> = {
+  files: 'Copia dei file', contacts: 'Scrittura dei contatti', calls: 'Scrittura delle chiamate',
+  messages: 'Scrittura degli SMS', apps: 'Installazione delle applicazioni', snapshot_save: 'Salvataggio dello snapshot',
+  snapshot_load: 'Ritorno allo snapshot', snapshot_delete: 'Eliminazione dello snapshot',
+}

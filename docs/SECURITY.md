@@ -24,7 +24,7 @@ compromesso di distruggerli.
 | Amministratore curioso | L'interfaccia non mostra i contenuti degli altri utenti | Chi ha accesso al server e a `ATM_MASTER_KEY` può leggere tutto |
 | Server compromesso o ransomware | Copia esterna, snapshot ZFS in sola lettura, `ATM_MASTER_KEY` altrove | Senza copia esterna si perde tutto |
 | Dati corrotti sul disco | Controllo settimanale, rilettura a campione dopo ogni backup, hash verificato a ogni lettura | Serve una seconda copia per ripararli |
-| Applicazione malevola in Android virtuale | Emulatore su VM separata, ADB solo su `127.0.0.1`, nessuna credenziale del server nell'emulatore | |
+| Applicazione malevola in Android virtuale | Macchina separata, spazio di rete per ogni telefono con ADB irraggiungibile da fuori, token che legge un solo backup e non entra nel telefono | |
 
 ## Limiti dichiarati
 
@@ -46,7 +46,7 @@ compromesso di distruggerli.
 
 Non è necessario: una VPN come WireGuard o Tailscale basta e riduce molto i rischi. Se si pubblica comunque:
 solo la porta 443 del reverse proxy, OIDC con secondo fattore, `ATM_LOCAL_LOGIN_ENABLED=false`, `ATM_DOCS_ENABLED=false`.
-Mai pubblicare ADB, la console dell'emulatore, PostgreSQL, Valkey o le API di Proxmox e TrueNAS.
+Mai pubblicare ADB, la console dell'emulatore, PostgreSQL, Valkey, il servizio dei telefoni virtuali (8090) o le API di Proxmox e TrueNAS.
 
 ## Protezione dei container
 

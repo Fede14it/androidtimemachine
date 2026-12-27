@@ -33,7 +33,7 @@ os.environ |= {
     "ATM_MIN_FREE_BYTES": "0",
     "ATM_LOGIN_ATTEMPTS_PER_MINUTE": "5",
 }
-sys.path.insert(0, str(BACKEND.parent / "scripts"))
+sys.path[:0] = [str(BACKEND.parent / "scripts"), str(BACKEND.parent / "virtualization")]
 
 
 @pytest.fixture(scope="session", autouse=True)

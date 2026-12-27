@@ -1,16 +1,151 @@
-import { MonitorSmartphone } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Camera, MonitorSmartphone, Play, Plus, Power, Trash2, Undo2 } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
-import { Card, Empty, Page } from '@/components/ui'
+import { useSearchParams } from 'react-router'
+import { PhoneScreen } from '@/components/PhoneScreen'
+import { Badge, Button, Card, Checkbox, Empty, ErrorText, Field, Input, Loaded, Modal, Page, Select } from '@/components/ui'
+import { api, type Backup, type User } from '@/lib/api'
+import { formatDate } from '@/lib/format'
+import { VIRTUAL_PARTS, VIRTUAL_STATUS, VIRTUAL_STEP } from '@/lib/labels'
+import { BackupPicker, useSelection, WithBackup } from '@/lib/selection'
 
-export default function Virtual() {
+type Part = { expected: number; recovered: number; error?: string; apps?: { package: string; label: string | null; outcome: string }[] }
+type Phone = {
+  id: string; name: string; network: boolean; created_at: string; expires_at: string | null; backup_at: string
+  device_name: string; status: string; step: string | null; error: string | null; snapshots: string[]
+  report: Record<string, Part> | null
+}
+type Listing = { available: boolean; reason: string | null; service: { max_running: number } | null; phones: Phone[] }
+
+const OUTCOMES: Record<string, string> = {
+  apk_not_in_backup: 'APK non presente nel backup', incompatible_architecture: 'non compatibile con il telefono virtuale',
+  installation_refused: 'installazione rifiutata da Android',
+}
+
+function Create({ backup, onDone }: { backup: Backup; onDone: () => void }) {
   const { t } = useTranslation()
+  const client = useQueryClient()
+  const [kind, setKind] = useState('historical')
+  const [name, setName] = useState(t('Recupero storico'))
+  const [hours, setHours] = useState(24)
+  const [network, setNetwork] = useState(false)
+  const choose = (value: string) => {
+    setKind(value)
+    setName(t(value === 'historical' ? 'Recupero storico' : 'Telefono di emergenza'))
+    setNetwork(value === 'emergency')
+  }
+  const create = useMutation({
+    mutationFn: () => api('/virtual', 'POST', { backup_id: backup.id, name, network, expires_hours: kind === 'historical' ? hours : null }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['virtual'] }).then(onDone),
+  })
   return (
-    <Page title={t('Ambienti virtuali')}>
-      <Card><Empty icon={MonitorSmartphone} title={t('Il telefono virtuale non è ancora disponibile')}>
-        <p>{t('L’avvio di Android dal browser arriverà con la Fase 3. Fino ad allora puoi consultare e scaricare tutti i dati, oppure ripristinarli su un altro telefono.')}</p>
-        <p className="mt-4 flex justify-center gap-4"><Link className="text-primary underline" to="/files">{t('Esplora file')}</Link><Link className="text-primary underline" to="/restore">{t('Ripristino')}</Link></p>
-      </Empty></Card>
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); create.mutate() }}>
+      <Field label={t('Tipo')} hint={t(kind === 'historical' ? 'Per guardare com’era il telefono: si elimina da solo alla scadenza.' : 'Resta finché non lo elimini e conserva ciò che fai al suo interno.')}>
+        <Select value={kind} onChange={(e) => choose(e.target.value)}><option value="historical">{t('Recupero storico')}</option><option value="emergency">{t('Telefono di emergenza')}</option></Select>
+      </Field>
+      <Field label={t('Nome')}><Input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      {kind === 'historical' && <Field label={t('Durata')}><Select value={hours} onChange={(e) => setHours(Number(e.target.value))}>{[[4, '4 ore'], [24, '1 giorno'], [72, '3 giorni'], [168, '7 giorni']].map(([v, l]) => <option key={v} value={v}>{t(l as string)}</option>)}</Select></Field>}
+      <Checkbox label={t('Collega a Internet')} checked={network} onChange={(e) => setNetwork(e.target.checked)} />
+      <p className="text-xs text-muted">{t(network ? 'Le applicazioni reinstallate potranno contattare i loro server e la tua rete.' : 'Il telefono virtuale non potrà raggiungere nessuna rete.')}</p>
+      <p className="rounded-lg bg-raised px-3 py-2 text-sm">{t('Non è una copia del telefono: è un Android pulito con file, contatti, chiamate, SMS e applicazioni del backup. Account, password e dati privati delle applicazioni non ci sono. La preparazione richiede alcuni minuti.')}</p>
+      <ErrorText error={create.error} />
+      <Button type="submit" variant="primary" disabled={create.isPending}><Play />{t('Crea e avvia')}</Button>
+    </form>
+  )
+}
+
+function Report({ report }: { report: Record<string, Part> }) {
+  const { t } = useTranslation()
+  const apps = report.apps?.apps?.filter((app) => OUTCOMES[app.outcome]) ?? []
+  return (
+    <div className="space-y-2 text-sm">
+      <ul className="space-y-1">{Object.entries(VIRTUAL_PARTS).map(([key, label]) => {
+        const part = report[key]
+        if (!part) return null
+        const complete = !part.error && part.recovered === part.expected
+        return <li key={key} className="flex justify-between gap-4"><span>{t(label)}</span><span className={complete ? 'text-good' : 'text-warn'}>{part.error ? t('non riuscito') : `${part.recovered} / ${part.expected}`}</span></li>
+      })}</ul>
+      {!!apps.length && <details className="text-xs text-muted"><summary>{t('Applicazioni non installate')}</summary>{apps.map((app) => <p key={app.package}>{app.label ?? app.package}: {t(OUTCOMES[app.outcome]!)}</p>)}</details>}
+    </div>
+  )
+}
+
+function PhoneCard({ phone }: { phone: Phone }) {
+  const { t } = useTranslation()
+  const client = useQueryClient()
+  const [watching, setWatching] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [snapshot, setSnapshot] = useState('')
+  const change = useMutation({
+    mutationFn: ({ path, method = 'POST' }: { path: string; method?: string }) => api(`/virtual/${phone.id}${path}`, method),
+    onSettled: () => client.invalidateQueries({ queryKey: ['virtual'] }),
+  })
+  const running = phone.status === 'running'
+  const visible = running || phone.status === 'recovering'
+  const busy = change.isPending || !!phone.step
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h2 className="font-semibold">{phone.name}</h2><p className="text-sm text-muted">{phone.device_name}, {t('backup del')} {formatDate(phone.backup_at)}</p></div>
+        <div className="flex flex-wrap gap-2"><Badge value={VIRTUAL_STATUS[phone.status]} /><Badge value={phone.network ? ['Con Internet', 'warn'] : ['Senza rete', 'good']} /></div>
+      </div>
+      {phone.step && <p role="status" className="mt-3 text-sm">{t(VIRTUAL_STEP[phone.step] ?? 'Preparazione')}…</p>}
+      {phone.error && <p className="mt-3 rounded-lg bg-bad/10 px-3 py-2 text-sm text-bad">{phone.error}</p>}
+      <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_auto]">
+        <div className="space-y-4">
+          <p className="text-sm text-muted">{phone.expires_at ? `${t('Si elimina il')} ${formatDate(phone.expires_at)}` : t('Resta finché non lo elimini.')}</p>
+          {phone.report && <Report report={phone.report} />}
+          <div className="flex flex-wrap gap-2">
+            {visible && <Button variant="primary" onClick={() => setWatching(!watching)}><MonitorSmartphone />{t(watching ? 'Nascondi lo schermo' : 'Mostra lo schermo')}</Button>}
+            {phone.status === 'stopped' && <Button variant="primary" disabled={busy} onClick={() => change.mutate({ path: '/start' })}><Play />{t('Accendi')}</Button>}
+            {running && <Button disabled={busy} onClick={() => change.mutate({ path: '/stop' })}><Power />{t('Spegni')}</Button>}
+            {!deleting && <Button variant="danger" disabled={busy && running} onClick={() => setDeleting(true)}><Trash2 />{t('Elimina')}</Button>}
+          </div>
+          {deleting && <div className="space-y-2 rounded-lg bg-bad/10 p-3 text-sm"><p>{t('Il telefono virtuale e ciò che contiene andranno persi. Il backup non cambia.')}</p><div className="flex gap-2"><Button variant="danger" disabled={change.isPending} onClick={() => change.mutate({ path: '', method: 'DELETE' })}>{t('Elimina definitivamente')}</Button><Button onClick={() => setDeleting(false)}>{t('Annulla')}</Button></div></div>}
+          {running && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">{t('Snapshot')}</p>
+              {phone.snapshots.map((name) => <div key={name} className="flex items-center gap-2 text-sm"><span className="flex-1">{name}</span><Button size="sm" disabled={busy} onClick={() => change.mutate({ path: `/snapshots/${name}/load` })}><Undo2 />{t('Torna qui')}</Button><Button size="sm" variant="ghost" disabled={busy} aria-label={`${t('Elimina')} ${name}`} onClick={() => change.mutate({ path: `/snapshots/${name}/delete` })}><Trash2 /></Button></div>)}
+              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); change.mutate({ path: `/snapshots/${snapshot}/save` }); setSnapshot('') }}>
+                <Input required aria-label={t('Nome dello snapshot')} placeholder="prima-delle-prove" pattern="[a-z0-9][a-z0-9\-]{0,39}" title={t('Lettere minuscole, cifre e trattini')} value={snapshot} onChange={(e) => setSnapshot(e.target.value)} />
+                <Button type="submit" disabled={busy}><Camera />{t('Salva')}</Button>
+              </form>
+            </div>
+          )}
+          <ErrorText error={change.error} />
+        </div>
+        {watching && visible && <PhoneScreen id={phone.id} />}
+      </div>
+    </Card>
+  )
+}
+
+const REASONS: Record<string, [string, string]> = {
+  not_configured: ['I telefoni virtuali non sono configurati', 'Serve una macchina separata con KVM: la guida è in docs/VIRTUAL_RECOVERY.md. Senza, puoi comunque consultare, scaricare e ripristinare tutti i dati.'],
+  unreachable: ['Il servizio dei telefoni virtuali non risponde', 'Controlla che la macchina dedicata sia accesa e raggiungibile dal server.'],
+}
+
+export default function Virtual({ user }: { user: User }) {
+  const { t } = useTranslation()
+  const selection = useSelection()
+  const [params] = useSearchParams()
+  const [creating, setCreating] = useState(params.has('backup'))
+  const listing = useQuery({ queryKey: ['virtual'], queryFn: () => api<Listing>('/virtual'), refetchInterval: 3000 })
+  const canCreate = !!listing.data?.available && user.role !== 'readonly'
+  return (
+    <Page
+      title={t('Ambienti virtuali')} description={t('Un Android pulito con i dati di un backup, da usare nel browser.')}
+      action={canCreate && <Button variant="primary" onClick={() => setCreating(true)}><Plus />{t('Nuovo telefono virtuale')}</Button>}
+    >
+      <Loaded query={listing}>{(data) => <>
+        {data.reason && <Card><Empty icon={MonitorSmartphone} title={t(REASONS[data.reason]![0])}><p>{t(REASONS[data.reason]![1])}</p></Empty></Card>}
+        {data.available && !data.phones.length && <Card><Empty icon={MonitorSmartphone} title={t('Nessun telefono virtuale')}>{t('Creane uno per rivedere un backup come su un telefono.')}</Empty></Card>}
+        {data.phones.map((phone) => <PhoneCard key={phone.id} phone={phone} />)}
+      </>}</Loaded>
+      <Modal open={creating && canCreate} onClose={() => setCreating(false)} title={t('Nuovo telefono virtuale')}>
+        <div className="space-y-4"><BackupPicker selection={selection} /><WithBackup selection={selection}>{(backup) => <Create backup={backup} onDone={() => setCreating(false)} />}</WithBackup></div>
+      </Modal>
     </Page>
   )
 }

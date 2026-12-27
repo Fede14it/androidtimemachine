@@ -39,11 +39,11 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 
 | Attività | Stato |
 | --- | --- |
-| Servizio separato che crea, avvia, ferma ed elimina gli ambienti | Da fare |
-| Schermo nel browser con tastiera, mouse e tocco | Da fare |
-| Recupero storico senza rete, con scadenza automatica | Da fare |
-| Telefono di emergenza persistente | Da fare |
-| Snapshot dello stato virtuale | Da fare |
+| Servizio separato che crea, avvia, ferma ed elimina gli ambienti | Scritto, prova in corso |
+| Schermo nel browser con tastiera, mouse e tocco | Scritto, prova in corso |
+| Recupero storico senza rete, con scadenza automatica | Scritto, prova in corso |
+| Telefono di emergenza persistente | Scritto, prova in corso |
+| Snapshot dello stato virtuale | Scritto, prova in corso |
 
 ## Fase 4: produzione
 

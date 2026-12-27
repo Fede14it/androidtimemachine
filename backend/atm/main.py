@@ -9,7 +9,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Gauge, gen
 from sqlalchemy import func, select, text
 
 from atm import __version__
-from atm.api import auth, backups, companion, data, devices, files, restores, system
+from atm.api import auth, backups, companion, data, devices, files, restores, system, virtual
 from atm.bootstrap import ensure_admin
 from atm.config import get_settings
 from atm.db import session_scope
@@ -37,7 +37,7 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json" if docs else None,
     )
-    for module in (auth, devices, backups, files, data, restores, system, companion):
+    for module in (auth, devices, backups, files, data, restores, system, virtual, companion):
         app.include_router(module.router)
 
     @app.middleware("http")
