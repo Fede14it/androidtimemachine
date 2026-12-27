@@ -92,8 +92,11 @@ def on_screen() -> str:
 
 def contact_open() -> bool:
     """The app stays in the same activity, so only what is on the screen tells the open contact from the list."""
-    values = re.findall(r'="([^"]+)"', on_screen())
-    return "Contact settings" in values or any(NUMBER in re.sub(r"\D", "", value) for value in values)
+    screen = on_screen()
+    # A hint of the app that names this section can cover the contact, and then it is all that Android describes.
+    return "Contact settings" in screen or any(
+        NUMBER in re.sub(r"\D", "", value) for value in re.findall(r'="([^"]+)"', screen)
+    )
 
 
 def use_the_screen(page: Page, phone_id: str, screenshots: Path) -> None:
