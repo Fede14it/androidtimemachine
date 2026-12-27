@@ -1,41 +1,56 @@
 # Roadmap
 
-«Verificato» significa che esiste una prova eseguita, descritta in [docs/TESTING.md](docs/TESTING.md).
+Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in [docs/TESTING.md](docs/TESTING.md).
+**Scritto** significa che il codice c'è ma manca una prova. Il resto è da fare.
 
-## Fase 0: fattibilità
+## Fase 0: ricerca e progettazione
 
-- [x] Verifica delle tecnologie sulle fonti ufficiali
-- [x] Prototipo del motore: snapshot restic completi senza copia in chiaro del telefono
-- [ ] Prototipo di Android virtuale: scritto, da eseguire in CI
-- [ ] Documenti di fattibilità, compatibilità, architettura e sicurezza
+| Attività | Stato |
+| --- | --- |
+| Fattibilità, matrice di compatibilità, architettura, schema, API, modello delle minacce | Fatto |
+| Scelta del motore e prova degli snapshot senza copia in chiaro | Fatto |
+| Prototipo di Android virtuale con dati recuperati | @PROTO |
 
-## Fase 1: backup e consultazione
+## Fase 1: MVP
 
-- [x] Backend, database con migrazioni, autenticazione locale con sessioni revocabili
-- [x] Registrazione dei telefoni con codice monouso, approvazione e revoca
-- [x] Invio a blocchi con ripresa, deduplicazione, cronologia, eliminazioni e rinomine
-- [x] Retention, protezione, controllo di integrità, notifiche
-- [x] Dashboard web
-- [x] Copia e ricostruzione completa del server
-- [ ] App Android: scritta, da compilare e provare su emulatore
-- [ ] Prova dell'app su un telefono Samsung reale
+| Attività | Stato |
+| --- | --- |
+| Backend, database, autenticazione, dashboard | Fatto |
+| Registrazione, approvazione e revoca dei telefoni | Fatto |
+| Invio a blocchi, backup incrementali, versioni, consultazione, recupero dei file | Fatto |
+| App Android: compilazione, associazione, backup, ripristino | @APP |
+| App Android su un Galaxy reale | Da fare: serve il telefono |
 
-## Fase 2: ripristino e integrazioni
+## Fase 2: funzionalità avanzate
 
-- [x] Ripristino richiesto dalla dashboard (provato con il client di riferimento)
-- [x] Accesso OIDC (provato con un provider simulato, non ancora con un'istanza Authentik)
-- [ ] Ripristino dall'app Android: scritto, da provare
-- [ ] Importazione degli SMS sul telefono (richiede che l'app diventi temporaneamente quella predefinita)
-- [ ] Snapshot ZFS tramite l'API di TrueNAS
+| Attività | Stato |
+| --- | --- |
+| Deduplicazione, retention per dispositivo, protezione, pulizia, controllo periodico | Fatto |
+| Galleria, contatti, SMS, chiamate, inventario delle app, chat WhatsApp esportate | Fatto |
+| Confronto tra backup | Fatto |
+| Notifiche nella dashboard | Fatto |
+| Notifiche via Telegram, e-mail e webhook (Home Assistant, n8n) | Scritto, mai provato con servizi reali |
+| Reinstallazione degli APK sul telefono con conferma di Android | Da fare: oggi gli APK tornano come file |
+| Importazione degli SMS sul telefono | Da fare: l'app dovrebbe diventare quella predefinita |
+| Confronto dei contatti tra versioni | Da fare |
 
 ## Fase 3: Android virtuale dalla dashboard
 
-- [ ] Servizio separato che crea, avvia ed elimina gli ambienti
-- [ ] Schermo nel browser e scadenza automatica
-- [ ] Creazione di VM tramite l'API di Proxmox VE
+| Attività | Stato |
+| --- | --- |
+| Servizio separato che crea, avvia, ferma ed elimina gli ambienti | Da fare |
+| Schermo nel browser con tastiera, mouse e tocco | Da fare |
+| Recupero storico senza rete, con scadenza automatica | Da fare |
+| Telefono di emergenza persistente | Da fare |
+| Snapshot dello stato virtuale | Da fare |
 
-## Fase 4: rifinitura
+## Fase 4: produzione
 
-- [ ] APK firmato per la distribuzione e aggiornamenti
-- [ ] Traduzione inglese completa
-- [ ] Dati privati delle app per telefoni con root (facoltativo, separato)
+| Attività | Stato |
+| --- | --- |
+| Copia esterna e ricostruzione del server | Fatto con una cartella; scritto per rclone |
+| OIDC | Fatto con un provider simulato; da provare con Authentik |
+| Metriche Prometheus | Scritto |
+| Snapshot ZFS dall'interfaccia, tramite l'API di TrueNAS | Da fare: per ora si configurano in TrueNAS |
+| APK firmato e aggiornamenti dell'app | Da fare: serve la chiave del proprietario |
+| Traduzione inglese completa | Da fare: la struttura c'è |

@@ -6,7 +6,7 @@ applications found in the backup. Applications start without their private data,
 without root can contain.
 
     ATM_PASSWORD=... virtualization/recover.py --server https://atm.example.lan --user mario \\
-        --backup BACKUP_ID --report report.json
+        --report report.json
 
 It uses adb on this machine, and only touches the emulator given with --serial. Python standard library only.
 """
@@ -217,12 +217,14 @@ def main() -> int:
     )
     parser.add_argument("--server", required=True)
     parser.add_argument("--user", required=True)
-    parser.add_argument("--backup", required=True)
+    parser.add_argument("--backup", default="latest", help="id of a backup, or the most recent one")
     parser.add_argument("--serial", default="emulator-5554")
     parser.add_argument("--report", type=Path, required=True)
     options = parser.parse_args()
     server = Server(options.server, options.user, os.environ["ATM_PASSWORD"])
     phone = Phone(options.serial)
+    if options.backup == "latest":
+        options.backup = server.json("/backups?published_only=true&limit=1")[0]["id"]
     report: dict[str, Any] = {"backup": options.backup, "not_recoverable": [
         "dati privati delle applicazioni", "account e accessi", "password", "impostazioni di sistema",
         "chiavi di Android Keystore", "contenuti protetti da Samsung Knox o da DRM",

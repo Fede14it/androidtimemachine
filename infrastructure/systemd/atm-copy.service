@@ -1,0 +1,11 @@
+[Unit]
+Description=Off-site copy of Android Time Machine
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/androidtimemachine
+# A folder, or a remote configured in rclone. Use a "crypt" remote for cloud services.
+Environment=DESTINATION=/mnt/usb/atm
+ExecStart=/opt/androidtimemachine/scripts/backup-system.sh ${DESTINATION}
