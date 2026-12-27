@@ -111,6 +111,7 @@ def main() -> None:
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--tests", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="where to write the id of the last backup")
+    parser.add_argument("--screenshots", type=Path, required=True)
     options = parser.parse_args()
     server = Server(options.server, options.user)
     phone = Phone(options.serial)
@@ -255,6 +256,11 @@ def main() -> None:
     assert third["uploaded_bytes"] < 60_000_000, "The upload was not resumed"
     step(f"rete interrotta durante l'invio: ripreso, solo {third['uploaded_bytes']} byte ancora da inviare")
 
+    phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
+    time.sleep(5)
+    phone.shell("screencap", "-p", "/data/local/tmp/app.png")
+    options.screenshots.mkdir(exist_ok=True)
+    phone.adb("pull", "/data/local/tmp/app.png", str(options.screenshots / "app.png"))
     options.output.write_text(third["id"])
 
 

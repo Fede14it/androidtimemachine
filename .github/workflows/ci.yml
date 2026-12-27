@@ -108,7 +108,7 @@ jobs:
         run: |
           virtualization/emulator.sh start phone
           python3 tests/e2e/companion.py --app apk/debug/app-debug.apk \
-            --tests apk/androidTest/debug/app-debug-androidTest.apk --output backup-id
+            --tests apk/androidTest/debug/app-debug-androidTest.apk --output backup-id --screenshots screenshots
           virtualization/emulator.sh stop
           adb kill-server  # The next step checks that no virtual phone opens the adb ports here.
           rm -rf ~/.android/avd/phone.*

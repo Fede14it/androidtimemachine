@@ -19,6 +19,7 @@ from typing import Any
 
 from playwright.sync_api import Page, sync_playwright
 
+NUMBER = "3331234567"
 CONTACT = "Anna Bianchi"
 
 
@@ -84,6 +85,16 @@ def foreground() -> str:
     return shell("dumpsys activity activities | grep -m1 topResumedActivity || true")
 
 
+def on_screen() -> str:
+    shell("uiautomator dump /data/local/tmp/ui.xml")
+    return shell("cat /data/local/tmp/ui.xml")
+
+
+def shows_number() -> bool:
+    """Only the open contact shows it: the app stays in the same activity, so that cannot be the proof."""
+    return any(NUMBER in re.sub(r"\D", "", text) for text in re.findall(r' text="([^"]+)"', on_screen()))
+
+
 def use_the_screen(page: Page, phone_id: str, screenshots: Path) -> None:
     page.goto("/virtual")
     page.get_by_role("button", name="Mostra lo schermo").click()
@@ -91,10 +102,7 @@ def use_the_screen(page: Page, phone_id: str, screenshots: Path) -> None:
     canvas.wait_for(timeout=60_000)
     shell("am start -W -a android.intent.action.VIEW -d content://com.android.contacts/contacts")
     time.sleep(5)
-    shell("uiautomator dump /data/local/tmp/ui.xml")
-    bounds = re.search(
-        rf'text="{CONTACT}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /data/local/tmp/ui.xml")
-    )
+    bounds = re.search(rf'text="{CONTACT}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', on_screen())
     assert bounds, "the recovered contact is not on the screen"
     left, top, right, bottom = map(int, bounds.groups())
     width, height = map(int, shell("wm size").split()[-1].split("x"))
@@ -106,14 +114,15 @@ def use_the_screen(page: Page, phone_id: str, screenshots: Path) -> None:
 
     box = canvas.bounding_box()
     assert box
-    before = foreground()
+    assert not shows_number(), "the contact is already open"
     canvas.click(
         position={
             "x": (left + right) / 2 / width * box["width"],
             "y": (top + bottom) / 2 / height * box["height"],
         }
     )
-    until(lambda: foreground() != before, "a click on the canvas did not open the contact")
+    until(shows_number, "a click on the canvas did not open the contact")
+    page.screenshot(path=str(screenshots / "contact.png"), full_page=True)
     page.get_by_role("button", name="Home", exact=True).click()
     until(lambda: "auncher" in foreground(), "the Home button did not work")
     print("✓ schermo nel browser: video, tocco e tasti", flush=True)
