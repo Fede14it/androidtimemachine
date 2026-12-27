@@ -1,0 +1,24 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f4f6fc; --surface: #ffffff; --raised: #eef1fa; --line: #dbe0ee; --text: #131829; --muted: #5a6480;
+  --primary: #3b63f3; --accent: #7c3aed; --good: #15803d; --warn: #a15c07; --bad: #c81e3a;
+}
+.dark {
+  color-scheme: dark;
+  --bg: #0b0f1c; --surface: #131829; --raised: #1c2238; --line: #29314c; --text: #e9ecf8; --muted: #97a1c0;
+  --primary: #4f7cff; --accent: #9b6bff; --good: #4ade80; --warn: #fbbf24; --bad: #fb7185;
+}
+@theme inline {
+  --color-bg: var(--bg); --color-surface: var(--surface); --color-raised: var(--raised);
+  --color-line: var(--line); --color-text: var(--text); --color-muted: var(--muted);
+  --color-primary: var(--primary); --color-accent: var(--accent); --color-good: var(--good);
+  --color-warn: var(--warn); --color-bad: var(--bad);
+  --animate-in: enter 180ms ease-out;
+  @keyframes enter { from { opacity: 0; transform: translateY(6px) } }
+}
+body { background: var(--bg); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+button:not(:disabled), select, summary { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
