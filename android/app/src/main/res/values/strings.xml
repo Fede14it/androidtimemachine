@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Android Time Machine</string>
+    <string name="channel_backup">Backup e ripristino in corso</string>
+    <string name="channel_alerts">Avvisi</string>
+    <string name="cancel">Annulla</string>
+    <string name="grant">Concedi</string>
+    <string name="granted">Concesso</string>
+
+    <string name="pair_title">Collega questo telefono al tuo server</string>
+    <string name="pair_help">Nella dashboard apri Dispositivi, tocca “Associa telefono” e inquadra il codice.</string>
+    <string name="pair_scan">Inquadra il codice QR</string>
+    <string name="pair_scan_prompt">Inquadra il codice mostrato dalla dashboard</string>
+    <string name="pair_manual">Oppure inserisci i dati a mano</string>
+    <string name="pair_server">Indirizzo del server</string>
+    <string name="pair_token">Codice</string>
+    <string name="pair_connect">Collega</string>
+    <string name="pair_invalid_qr">Questo codice non è di Android Time Machine.</string>
+    <string name="pair_needs_https">L’indirizzo deve iniziare con https://</string>
+    <string name="pair_refused">Codice scaduto o già usato: generane uno nuovo.</string>
+    <string name="pending_title">In attesa di approvazione</string>
+    <string name="pending_help">Approva questo telefono nella pagina Dispositivi della dashboard.</string>
+    <string name="pending_check">Controlla di nuovo</string>
+    <string name="revoked_title">Accesso revocato</string>
+    <string name="revoked_help">Il server non accetta più questo telefono. Puoi associarlo di nuovo.</string>
+    <string name="unpair">Scollega dal server</string>
+    <string name="unpair_help">I backup sul server restano. Per riprendere dovrai associare di nuovo il telefono.</string>
+
+    <string name="backup_now">Esegui backup ora</string>
+    <string name="backup_running">Backup in corso</string>
+    <string name="backup_last">Ultimo backup: %1$s</string>
+    <string name="backup_never">Nessun backup eseguito</string>
+    <string name="backup_next">Prossimo tentativo: dopo %1$s. Android può rinviarlo.</string>
+    <string name="backup_disabled">Backup automatici disattivati dalla dashboard</string>
+    <string name="progress_scan">Lettura dei file: %1$d</string>
+    <string name="progress_upload">Inviati %1$s, file letti: %2$d</string>
+    <string name="result_ok">%1$d file, %2$s inviati</string>
+    <string name="result_ok_errors">%1$d file, %2$s inviati, %3$d non leggibili</string>
+    <string name="server_unreachable">Server non raggiungibile</string>
+    <string name="wait_battery">Batteria sotto la soglia impostata</string>
+    <string name="wait_network">Rete Wi-Fi non autorizzata o nome non leggibile</string>
+    <string name="wait_server">Il server sta ancora elaborando il backup precedente</string>
+
+    <string name="permissions_title">Permessi</string>
+    <string name="permission_all_files">Accesso a tutti i file</string>
+    <string name="permission_battery">Nessuna restrizione della batteria</string>
+    <string name="permission_battery_help">Serve per completare i backup lunghi a schermo spento.</string>
+    <string name="permission_notifications">Notifiche</string>
+    <string name="permission_contacts">Contatti</string>
+    <string name="permission_calendar">Calendario</string>
+    <string name="permission_sms">SMS e MMS</string>
+    <string name="permission_call_log">Registro chiamate</string>
+    <string name="permission_location">Posizione, per riconoscere la rete Wi-Fi</string>
+    <string name="permission_restricted_help">Se Android non mostra la richiesta per SMS e chiamate, apri Informazioni app, il menu in alto a destra e “Consenti impostazioni con restrizioni”.</string>
+    <string name="app_info">Apri Informazioni app</string>
+
+    <string name="contents_title">Contenuti del backup</string>
+    <string name="contents_help">Si scelgono nella pagina Pianificazioni della dashboard.</string>
+    <string name="folders_title">Cartelle aggiunte</string>
+    <string name="folders_add">Aggiungi cartella</string>
+    <string name="folders_remove">Rimuovi</string>
+    <string name="history_title">Ultime operazioni</string>
+
+    <string name="restore_title">Ripristino richiesto dalla dashboard</string>
+    <string name="restore_help">I file esistenti vengono trattati come hai scelto nella dashboard. Ogni file ricevuto viene verificato.</string>
+    <string name="restore_start">Ripristina</string>
+    <string name="restore_running">Ripristino in corso: %1$d di %2$d</string>
+    <string name="restore_done">%1$d ripristinati, %2$d saltati, %3$d non riusciti</string>
+    <string name="restore_no_space">Spazio insufficiente sul telefono</string>
+    <string name="restore_ready">Un ripristino attende la tua conferma</string>
+    <string name="import_contacts">Importa i contatti ripristinati</string>
+
+    <string name="reason_no_file_access">permesso “Accesso a tutti i file” non concesso</string>
+    <string name="reason_no_permission">permesso non concesso</string>
+    <string name="reason_no_folders">nessuna cartella aggiunta</string>
+</resources>

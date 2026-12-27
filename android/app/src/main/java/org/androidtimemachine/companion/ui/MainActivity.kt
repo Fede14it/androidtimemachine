@@ -1,0 +1,338 @@
+package org.androidtimemachine.companion.ui
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import android.text.format.DateUtils
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import java.io.File
+import org.androidtimemachine.companion.R
+import org.androidtimemachine.companion.backup.Category
+import org.androidtimemachine.companion.backup.hasAllFilesAccess
+import org.androidtimemachine.companion.backup.isBatteryUnrestricted
+import org.androidtimemachine.companion.backup.isGranted
+import org.androidtimemachine.companion.data.Run
+import org.androidtimemachine.companion.net.Policy
+import org.androidtimemachine.companion.restore.RestoreTarget
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(if (isSystemInDarkTheme()) Dark else Light) {
+                Surface(color = MaterialTheme.colorScheme.background) { MainScreen() }
+            }
+        }
+    }
+}
+
+private val Dark = darkColorScheme(
+    primary = Color(0xFF9DB2FF), secondary = Color(0xFFC4A6FF), background = Color(0xFF0B0F1C),
+    surface = Color(0xFF131829), surfaceContainerHighest = Color(0xFF1C2238),
+)
+private val Light = lightColorScheme(primary = Color(0xFF3B63F3), secondary = Color(0xFF7C3AED))
+
+@Composable
+fun MainScreen(model: MainViewModel = viewModel()) {
+    val state by model.state.collectAsStateWithLifecycle()
+    // Permissions are granted outside the app, so they are read again at every return.
+    var visits by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        visits++
+        model.refresh()
+        onPauseOrDispose { }
+    }
+    Column(
+        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        when (state.stage) {
+            Stage.UNPAIRED -> Pairing(state.busy, model::pair, model::pair)
+            Stage.PENDING -> Section(stringResource(R.string.pending_title)) {
+                Text(stringResource(R.string.pending_help))
+                Button(onClick = model::refresh, enabled = !state.busy) { Text(stringResource(R.string.pending_check)) }
+                Unpair(model::unpair)
+            }
+            Stage.REVOKED -> Section(stringResource(R.string.revoked_title)) {
+                Text(stringResource(R.string.revoked_help))
+                Button(onClick = model::unpair) { Text(stringResource(R.string.pair_connect)) }
+            }
+            Stage.READY -> Ready(model, state, visits)
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Hint(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun Pairing(busy: Boolean, onScan: (String) -> Unit, onManual: (String, String) -> Unit) {
+    var server by rememberSaveable { mutableStateOf("https://") }
+    var token by rememberSaveable { mutableStateOf("") }
+    val prompt = stringResource(R.string.pair_scan_prompt)
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let(onScan) }
+    Section(stringResource(R.string.pair_title)) {
+        Text(stringResource(R.string.pair_help))
+        Button(
+            onClick = {
+                scanner.launch(
+                    ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false),
+                )
+            },
+            enabled = !busy,
+        ) { Text(stringResource(R.string.pair_scan)) }
+    }
+    Section(stringResource(R.string.pair_manual)) {
+        OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.pair_server)) }, singleLine = true)
+        OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.pair_token)) }, singleLine = true)
+        OutlinedButton(onClick = { onManual(server, token) }, enabled = !busy && token.isNotBlank()) { Text(stringResource(R.string.pair_connect)) }
+    }
+}
+
+@Composable
+private fun Ready(model: MainViewModel, state: UiState, visits: Int) {
+    val progress by model.progress.collectAsStateWithLifecycle()
+    val runs by model.runs.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    for (id in state.restores) {
+        Section(stringResource(R.string.restore_title)) {
+            Text(stringResource(R.string.restore_help))
+            Button(onClick = { model.startRestore(id) }, enabled = progress == null && context.hasAllFilesAccess()) {
+                Text(stringResource(R.string.restore_start))
+            }
+            if (!context.hasAllFilesAccess()) Hint(stringResource(R.string.reason_no_file_access))
+        }
+    }
+    Section(stringResource(R.string.backup_running).takeIf { progress != null } ?: lastBackup(runs)) {
+        val text = progress
+        if (text != null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(text)
+            OutlinedButton(onClick = model::cancelWork) { Text(stringResource(R.string.cancel)) }
+        } else {
+            Button(onClick = model::backupNow, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.backup_now)) }
+            when {
+                state.policy?.enabled == false -> Hint(stringResource(R.string.backup_disabled))
+                state.nextRun != null -> Hint(stringResource(R.string.backup_next, moment(state.nextRun.toEpochMilli())))
+            }
+        }
+        val contacts = remember(runs) { File(Environment.getExternalStorageDirectory(), RestoreTarget.CONTACTS).takeIf { it.exists() } }
+        if (contacts != null) TextButton(onClick = { importContacts(context, contacts) }) { Text(stringResource(R.string.import_contacts)) }
+    }
+    Permissions(state.policy ?: Policy(), visits)
+    Folders(state.folders, model::setFolders)
+    Section(stringResource(R.string.contents_title)) {
+        Hint(stringResource(R.string.contents_help))
+        for (key in state.policy?.categories.orEmpty()) {
+            val category = Category.of(key) ?: continue
+            Column {
+                Text(category.label)
+                Hint(category.recovery)
+            }
+        }
+    }
+    if (runs.isNotEmpty()) {
+        Section(stringResource(R.string.history_title)) {
+            for (run in runs.take(8)) {
+                Column {
+                    Hint(moment(run.finishedAt))
+                    Text(run.message, color = if (run.success) Color.Unspecified else MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+    Unpair(model::unpair)
+}
+
+@Composable
+private fun lastBackup(runs: List<Run>): String {
+    val last = runs.firstOrNull { it.kind == "backup" && it.success } ?: return stringResource(R.string.backup_never)
+    return stringResource(R.string.backup_last, moment(last.finishedAt))
+}
+
+@Composable
+private fun moment(ms: Long): String = DateUtils.formatDateTime(
+    LocalContext.current, ms, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
+)
+
+@Composable
+private fun Unpair(onConfirm: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    if (!asking) {
+        TextButton(onClick = { asking = true }) { Text(stringResource(R.string.unpair)) }
+    } else {
+        Section(stringResource(R.string.unpair)) {
+            Text(stringResource(R.string.unpair_help))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onConfirm) { Text(stringResource(R.string.unpair)) }
+                OutlinedButton(onClick = { asking = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        }
+    }
+}
+
+// --- permissions -------------------------------------------------------------------------------------
+
+private class PermissionRow(val label: Int, val granted: Boolean, val request: () -> Unit)
+
+@SuppressLint("InlinedApi")
+@Composable
+private fun Permissions(policy: Policy, visits: Int) {
+    val context = LocalContext.current
+    var answers by remember { mutableIntStateOf(0) }
+    val dialog = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers++ }
+    val rows = remember(policy, visits, answers) {
+        buildList {
+            add(PermissionRow(R.string.permission_all_files, context.hasAllFilesAccess()) {
+                if (Build.VERSION.SDK_INT >= 30) context.open(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                else dialog.launch(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE))
+            })
+            add(PermissionRow(R.string.permission_battery, context.isBatteryUnrestricted()) {
+                context.open(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            })
+            fun runtime(label: Int, permissions: List<String>) =
+                add(PermissionRow(label, context.isGranted(permissions)) { dialog.launch(permissions.toTypedArray()) })
+            if (Build.VERSION.SDK_INT >= 33) runtime(R.string.permission_notifications, listOf(Manifest.permission.POST_NOTIFICATIONS))
+            // Only what the chosen contents need.
+            mapOf(
+                Category.CONTACTS to R.string.permission_contacts,
+                Category.CALENDAR to R.string.permission_calendar,
+                Category.MESSAGES to R.string.permission_sms,
+                Category.CALL_LOG to R.string.permission_call_log,
+            ).forEach { (category, label) -> if (category.key in policy.categories) runtime(label, category.permissions) }
+            if (policy.allowedSsids.isNotEmpty()) {
+                // Android wants the foreground permission first, and the background one on its own.
+                val fine = listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                runtime(R.string.permission_location, if (context.isGranted(fine)) listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else fine)
+            }
+        }
+    }
+    Section(stringResource(R.string.permissions_title)) {
+        for (row in rows) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(row.label))
+                    if (row.label == R.string.permission_battery) Hint(stringResource(R.string.permission_battery_help))
+                }
+                if (row.granted) Hint(stringResource(R.string.granted))
+                else OutlinedButton(onClick = row.request) { Text(stringResource(R.string.grant)) }
+            }
+        }
+        val restricted = listOf(R.string.permission_sms, R.string.permission_call_log)
+        if (rows.any { it.label in restricted && !it.granted }) {
+            Hint(stringResource(R.string.permission_restricted_help))
+            TextButton(onClick = { context.open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }) { Text(stringResource(R.string.app_info)) }
+        }
+    }
+}
+
+private fun Context.open(action: String) {
+    try {
+        startActivity(Intent(action, "package:$packageName".toUri()))
+    } catch (_: ActivityNotFoundException) {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
+    }
+}
+
+@Composable
+private fun Folders(folders: Set<String>, onChange: (Set<String>) -> Unit) {
+    val resolver = LocalContext.current.contentResolver
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            onChange(folders + uri.toString())
+        }
+    }
+    Section(stringResource(R.string.folders_title)) {
+        for (folder in folders) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Text(Uri.parse(folder).lastPathSegment.orEmpty().substringAfter(':'), Modifier.weight(1f))
+                TextButton(onClick = {
+                    runCatching { resolver.releasePersistableUriPermission(Uri.parse(folder), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    onChange(folders - folder)
+                }) { Text(stringResource(R.string.folders_remove)) }
+            }
+        }
+        OutlinedButton(onClick = { picker.launch(null) }) { Text(stringResource(R.string.folders_add)) }
+    }
+}
+
+/** Hands the file to the phone's own contacts app, which shows what it is about to import. */
+private fun importContacts(context: Context, file: File) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/x-vcard").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // The file stays in Documents, where any app can open it.
+    }
+}
