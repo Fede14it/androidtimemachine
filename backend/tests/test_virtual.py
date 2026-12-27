@@ -8,6 +8,7 @@ import json
 import shutil
 import threading
 import time
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -21,9 +22,10 @@ from helpers import Web, app, backup, write
 from pydantic import SecretStr
 from starlette.websockets import WebSocketDisconnect
 
+from atm.api.virtual import _files_bytes
 from atm.config import get_settings
 from atm.db import session_scope
-from atm.models import VirtualPhone, utcnow
+from atm.models import Backup, VirtualPhone, utcnow
 from atm.worker import scheduler
 
 TOKEN = "t" * 40
@@ -193,6 +195,25 @@ def test_refresh_brings_only_the_files_of_the_newest_backup(service: None, tmp_p
     assert refreshed == ["--only", "files"]
     started = [n for n in web.ok("GET", "/notifications")["items"] if n["kind"] == "virtual_phone_started"]
     assert len(started) == 1
+
+
+def test_only_the_chosen_folders_are_copied(service: None, tmp_path: Path) -> None:
+    web = Web()
+    agent = web.pair()
+    write(tmp_path / "phone", {"storage/DCIM/a.jpg": b"foto", "storage/Down_load/b.txt": b"testo"})
+    write(tmp_path / "phone", {"storage/Download/c.txt": b"altro testo"})
+    body = {"backup_id": backup(web, agent, tmp_path / "phone")["id"], "name": "x"}
+    for bad in (["DCIM/Camera"], [""]):
+        assert web.status("POST", "/virtual", json={**body, "folders": bad}) == 422
+    web.ok("POST", "/virtual", json={**body, "folders": ["Down_load"]})
+    assert _wait(web, "running")["folders"] == ["Down_load"]
+    (phone,) = orchestrator.PHONES.values()
+    assert phone.chosen() == ["--folders", '["Down_load"]']
+    with session_scope() as db:
+        source = db.get_one(Backup, uuid.UUID(body["backup_id"]))
+        sizes = [_files_bytes(db, source, folders) for folders in (None, ["Down_load"], [])]
+    assert sizes == [20, 5, 0]  # Only the size of what is copied: "_" is not a wildcard.
+    assert web.ok("GET", "/virtual")["service"]["max_files_bytes"] > 0
 
 
 def test_files_go_in_and_out(service: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

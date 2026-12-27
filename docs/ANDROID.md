@@ -44,8 +44,16 @@ L'ora preferita è un desiderio. Android raggruppa i lavori e li rinvia con lo s
 sono vere tutte le condizioni scelte: rete, ricarica, batteria. La dashboard mostra la data dell'ultimo backup e avvisa
 se manca da troppo tempo.
 
-Android concede al massimo 6 ore al giorno di lavoro in primo piano. Un primo backup molto grande può quindi richiedere più
-giorni: riprende sempre da dove era arrivato. Tenere l'app aperta azzera il conteggio.
+## Primo backup di un telefono molto pieno
+
+- Oltre i 32 GB di dati nuovi (`ATM_CHECKPOINT_BYTES`) il backup procede a tappe: il server archivia ciò che ha ricevuto,
+  poi l'app continua. Ogni tappa è già consultabile e compare come «Tappa intermedia».
+- Il tempo dipende soprattutto dal Wi-Fi: 100 GB richiedono circa 45 minuti a 40 MB/s e un'ora e mezza a 20 MB/s, più
+  la lettura dei file e l'archiviazione. Migliaia di file piccoli sono più lenti di pochi file grandi.
+- Da Android 15 un'app può trasferire in background per 6 ore al giorno. Dopo, il lavoro continua a intervalli brevi e più
+  lenti; riaprire l'app azzera il conteggio.
+- Un'interruzione non fa perdere ciò che è arrivato. Anche il backup avviato a mano rispetta la scelta «solo Wi-Fi».
+- Tieni il telefono in carica e togli all'app le limitazioni della batteria: One UI può sospendere le app poco usate.
 
 ## Ripristino sul telefono
 

@@ -195,6 +195,8 @@ class Backup(Base):
     status: Mapped[str] = mapped_column(String(20), default=BackupStatus.UPLOADING)
     trigger: Mapped[str] = mapped_column(String(20), default="manual")
     protected: Mapped[bool] = mapped_column(default=False)
+    # A step of a large upload: files the phone had not reached yet are those of the previous backup.
+    partial: Mapped[bool] = mapped_column(default=False)
     integrity: Mapped[str] = mapped_column(String(20), default=Integrity.UNVERIFIED)
     verified_at: Mapped[datetime | None]
     started_at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -314,6 +316,8 @@ class VirtualPhone(Base):
     backup_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("backups.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(100))
     network: Mapped[bool]
+    # Folders of the shared storage to copy; NULL means all of them.
+    folders: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     # NULL means that it stays until somebody deletes it.
     expires_at: Mapped[datetime | None]

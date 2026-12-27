@@ -73,6 +73,7 @@ class BackupWorker(context: Context, parameters: WorkerParameters) : LongWorker(
         val startedAt = System.currentTimeMillis()
         val manual = inputData.getString(TRIGGER) == "manual"
         var policy = Policy()
+        var engine: BackupEngine? = null
         return try {
             showProgress(app.getString(R.string.backup_running), force = true)
             policy = Schedule.synchronize(app).policy
@@ -80,12 +81,14 @@ class BackupWorker(context: Context, parameters: WorkerParameters) : LongWorker(
                 throw NotNowException(R.string.wait_network)
             }
             val trigger = if (manual) "manual" else if (runAttemptCount > 0) "retry" else "scheduled"
-            val summary = BackupEngine(app, policy) { progress ->
+            engine = BackupEngine(app, policy) { progress ->
                 showProgress(
-                    if (progress.sentBytes == 0L) app.getString(R.string.progress_scan, progress.files)
+                    if (progress.archiving) app.getString(R.string.progress_archive, size(progress.sentBytes))
+                    else if (progress.sentBytes == 0L) app.getString(R.string.progress_scan, progress.files)
                     else app.getString(R.string.progress_upload, size(progress.sentBytes), progress.files),
                 )
-            }.run(trigger)
+            }
+            val summary = engine.run(trigger)
             val message = if (summary.errors == 0) app.getString(R.string.result_ok, summary.files, size(summary.sentBytes))
             else app.getString(R.string.result_ok_errors, summary.files, size(summary.sentBytes), summary.errors)
             record(KIND, startedAt, true, message)
@@ -98,13 +101,15 @@ class BackupWorker(context: Context, parameters: WorkerParameters) : LongWorker(
         } catch (error: Exception) {
             val message = when (error) {
                 is NotNowException -> app.getString(error.reason)
+                is HttpException if error.code() == 507 -> app.getString(R.string.server_full)
                 is HttpException -> "HTTP ${error.code()}"
                 is IOException -> app.getString(R.string.server_unreachable)
                 else -> error.toString()
             }
             // Recorded once, not at every attempt of the same run.
             if (runAttemptCount == 0 || runAttemptCount >= policy.maxRetries) record(KIND, startedAt, false, message)
-            if (runAttemptCount < policy.maxRetries) Result.retry() else Result.failure()
+            // Android itself interrupts a long backup many times: only attempts that got nowhere count.
+            if (runAttemptCount < policy.maxRetries || (engine?.sentBytes ?: 0) > 0) Result.retry() else Result.failure()
         }
     }
 

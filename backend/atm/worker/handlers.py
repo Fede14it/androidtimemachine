@@ -62,21 +62,37 @@ def finalize_backup(job: Job) -> dict[str, Any] | None:
             backup.apps_removed = sorted(previous_apps - apps)
         device = db.get_one(Device, backup.device_id)
         enqueue(db, "apply_retention", device.id, max_attempts=3, unique=True)
-        problems = len(backup.client_errors)
-        notify(
-            db, "backup_completed", f"Backup di {device.name} completato",
-            body=(
-                f"{backup.file_count} file, {format_bytes(backup.logical_bytes)} logici, "
-                f"{format_bytes(backup.stored_bytes)} nuovi archiviati."
-                + (f" {problems} file non leggibili dal telefono." if problems else "")
-            ),
-            severity="warning" if problems else "info", user_id=device.owner_id, device_id=device.id,
-        )  # fmt: skip
-        device_id, owner_id = device.id, device.owner_id
+        if not backup.partial:
+            _announce_backup(db, device, backup)
+        device_id, owner_id, partial = device.id, device.owner_id, backup.partial
+        archived = list(
+            db.scalars(
+                select(FileVersion.sha256).where(
+                    FileVersion.device_id == device.id, FileVersion.first_seq == backup.seq
+                )
+            )
+        )
         result = {"snapshot_id": backup.snapshot_id, "stored_bytes": backup.stored_bytes}
-    store.clear_staging(device_id)
+    if partial:
+        # Anything else belongs to files that the phone is about to reach again, some half sent.
+        store.discard_blobs(device_id, archived)
+    else:
+        store.clear_staging(device_id)
     events.publish("backup", user_id=owner_id, id=backup_id, device_id=device_id, status="published")
     return result
+
+
+def _announce_backup(db: Session, device: Device, backup: Backup) -> None:
+    problems = len(backup.client_errors)
+    notify(
+        db, "backup_completed", f"Backup di {device.name} completato",
+        body=(
+            f"{backup.file_count} file, {format_bytes(backup.logical_bytes)} logici, "
+            f"{format_bytes(backup.stored_bytes)} nuovi archiviati."
+            + (f" {problems} file non leggibili dal telefono." if problems else "")
+        ),
+        severity="warning" if problems else "info", user_id=device.owner_id, device_id=device.id,
+    )  # fmt: skip
 
 
 def finalize_failed(db: Session, job: Job) -> None:

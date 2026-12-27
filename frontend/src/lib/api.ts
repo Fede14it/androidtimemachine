@@ -1,5 +1,5 @@
 export type Backup = {
-  id: string; device_id: string; seq: number | null; status: string; trigger: string; protected: boolean
+  id: string; device_id: string; seq: number | null; status: string; trigger: string; protected: boolean; partial: boolean
   integrity: string; verified_at: string | null; started_at: string; committed_at: string | null
   finished_at: string | null; categories: { category: string; included: boolean; reason: string | null }[]
   client_errors: { path: string; error: string }[]; error: string | null; logical_bytes: number

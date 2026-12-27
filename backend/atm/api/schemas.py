@@ -105,6 +105,7 @@ class BackupResponse(BaseModel):
     status: str
     trigger: str
     protected: bool
+    partial: bool
     integrity: str
     verified_at: datetime | None
     started_at: datetime

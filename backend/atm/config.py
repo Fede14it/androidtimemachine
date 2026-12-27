@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     restic_binary: str = "restic"
     max_chunk_bytes: int = 16 * 1024**2
     max_file_bytes: int = 64 * 1024**3
+    # A phone with more new data than this sends it in steps, each archived before the next one: otherwise
+    # the first backup would need its whole size twice, in the staging area and in the repository.
+    checkpoint_bytes: int = Field(32 * 1024**3, ge=1)
     max_entries_per_backup: int = 1_000_000
 
     access_token_minutes: int = 15

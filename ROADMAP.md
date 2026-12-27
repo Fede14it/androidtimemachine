@@ -28,6 +28,7 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | Deduplicazione, retention per dispositivo, protezione, pulizia, controllo periodico | Fatto |
 | Galleria, contatti, SMS, chiamate, inventario delle app, chat WhatsApp esportate | Fatto |
 | Confronto tra backup | Fatto |
+| Backup a tappe per i telefoni molto pieni | Fatto sul server; app compilata, da provare con Android |
 | Notifiche nella dashboard | Fatto |
 | Notifiche via webhook (Home Assistant, n8n) ed e-mail | Fatto con server locali di prova |
 | Notifiche via Telegram | Scritto, da provare con un bot |
@@ -46,6 +47,7 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | Snapshot dello stato virtuale | Fatto |
 | Rotazione dello schermo, invio e scaricamento di file | Scritto, prova in corso |
 | Aggiornamento del telefono di emergenza con un backup più recente | Scritto, prova in corso |
+| Scelta delle cartelle da copiare | Scritto, da provare con Android |
 | Spegnimento per inattività, notifiche e riepilogo nella dashboard | Scritto, prova in corso |
 
 ## Fase 4: produzione

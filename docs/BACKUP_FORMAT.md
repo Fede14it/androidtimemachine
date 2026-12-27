@@ -19,6 +19,9 @@ apks/<pacchetto>/<versione>/...   APK di base e divisi
 .atm/files.jsonl                  un file per riga: percorso, categoria, hash, dimensione, data
 ```
 
+Nel manifesto `partial` vale `true` per una tappa intermedia di un backup grande: contiene i file arrivati fino a quel
+momento e, per il resto, quelli del backup precedente.
+
 I file in `.atm` rendono lo snapshot autosufficiente: l'indice nel database si può confrontare con essi.
 
 ## Esportazioni JSON

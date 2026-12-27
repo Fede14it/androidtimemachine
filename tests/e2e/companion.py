@@ -194,7 +194,10 @@ def main() -> None:
     assert any(call["number"] == "3337654321" for call in calls), calls
     apps = {app["package"]: app for app in server.json(f"/backups/{first['id']}/apps")["items"]}
     assert apps[PACKAGE]["apk_available"], apps[PACKAGE]
-    step(f"primo backup: {first['file_count']} file, contatti, messaggi, chiamate, calendario e app")
+    steps = [b for b in server.json(f"/backups?device_id={device['id']}") if b["partial"]]
+    assert steps, "the first backup is larger than ATM_CHECKPOINT_BYTES, but was not archived in steps"
+    assert all(b["status"] == "published" and b["file_count"] < first["file_count"] for b in steps), steps
+    step(f"primo backup in {len(steps) + 1} tappe: {first['file_count']} file, contatti, messaggi, chiamate, calendario e app")
 
     # Scenarios 3, 4 and 5: only changes travel, and old states stay.
     phone.shell("sh", "-c", "echo seconda versione > '/sdcard/Documents/nota è.txt'")

@@ -239,12 +239,15 @@ def main() -> None:
     server("DELETE", f"/virtual/{phone_id}")
     print("✓ spento, riacceso e riavviato con gli stessi dati, eliminato", flush=True)
 
-    newest, previous = server("GET", "/backups?published_only=true&limit=2")
+    backups = server("GET", "/backups?published_only=true")
+    newest, previous = [backup for backup in backups if not backup["partial"]][:2]
     body |= {
-        "backup_id": previous["id"], "name": "Telefono di emergenza", "network": True, "expires_hours": None
+        "backup_id": previous["id"], "name": "Telefono di emergenza", "network": True, "expires_hours": None,
+        "folders": ["Documents", "Download"],
     }  # fmt: skip
     phone_id = server("POST", "/virtual", body)["id"]
     assert server.wait(phone_id, "running")["report"]["files"]["recovered"] > 0
+    assert not shell("ls /sdcard/DCIM/Camera 2>/dev/null || true"), "a folder left out was copied"
     until(reaches_internet, "the phone with network does not reach the Internet", 60)
     print("✓ telefono di emergenza con Internet", flush=True)
 

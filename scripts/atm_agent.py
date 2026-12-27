@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -128,20 +129,49 @@ class Agent:
             ]
         included = {c["category"] for c in categories if c["included"]}
         entries = [entry for entry in entries if entry["category"] in included]
+        sent = 0
+        while True:
+            backup_id, count, complete = self._send(root, entries, categories, chunk_size)
+            sent += count
+            commit = {"file_count": len(entries), "errors": [], "partial": not complete}
+            self.ok("POST", f"/backups/{backup_id}/commit", json=commit)
+            if complete:
+                return {"backup_id": backup_id, "sent_bytes": sent}
+            self.wait(backup_id)
+
+    def _send(
+        self,
+        root: Path,
+        entries: list[dict[str, Any]],
+        categories: list[dict[str, Any]],
+        chunk_size: int | None,
+    ) -> tuple[str, int, bool]:
+        """Send what the server does not have, up to the amount it is ready to receive in one step."""
         started = self.ok("POST", "/backups", json={"trigger": "manual", "categories": categories})
         backup_id, limit = started["backup_id"], started["max_chunk_bytes"]
-        local = {entry["sha256"]: root / entry["path"] for entry in entries}
-        sent = 0
+        local = {entry["sha256"]: entry for entry in entries}
+        sent = waiting = 0
         for start in range(0, len(entries), 1000):
             batch = entries[start : start + 1000]
             plan = self.ok("POST", f"/backups/{backup_id}/entries", json={"entries": batch})
+            waiting += plan["waiting_bytes"]
             for item in plan["uploads"]:
+                if waiting >= started["checkpoint_bytes"]:
+                    return backup_id, sent, False
+                entry = local[item["sha256"]]
                 sent += self.upload(
-                    backup_id, local[item["sha256"]], item["sha256"], item["offset"],
+                    backup_id, root / entry["path"], item["sha256"], item["offset"],
                     min(chunk_size or limit, limit),
                 )  # fmt: skip
-        self.ok("POST", f"/backups/{backup_id}/commit", json={"file_count": len(entries), "errors": []})
-        return {"backup_id": backup_id, "sent_bytes": sent}
+                waiting += entry["size"]
+        return backup_id, sent, True
+
+    def wait(self, backup_id: str) -> None:
+        """Until a step is archived, and the server has room for the next one."""
+        while (state := self.ok("GET", f"/backups/{backup_id}"))["status"] != "published":
+            if state["status"] == "failed":
+                raise RuntimeError(state["error"])
+            time.sleep(2)
 
     def restore(self, restore_id: str, root: Path) -> dict[str, Any]:
         plan = self.ok("GET", f"/restores/{restore_id}")

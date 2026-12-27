@@ -108,13 +108,17 @@ def insert(uri: str, **values: Any) -> str:
     return command
 
 
-def recover_files(server: Server, phone: Phone, backup: str, folder: Path) -> dict[str, Any]:
+def recover_files(
+    server: Server, phone: Phone, backup: str, folder: Path, chosen: list[str] | None
+) -> dict[str, Any]:
+    if chosen == []:
+        return {"expected": 0, "recovered": 0, "missing": []}
     try:
-        server.extract(backup, [FILES], folder)
+        server.extract(backup, [FILES] if chosen is None else [f"{FILES}/{name}" for name in chosen], folder)
     except urllib.error.HTTPError as error:
         if error.code != 422:
             raise
-        return {"expected": 0, "recovered": 0, "missing": []}  # The backup has no files.
+        return {"expected": 0, "recovered": 0, "missing": []}  # The backup has none of these files.
     root = folder / FILES
     files = [file for file in root.rglob("*") if file.is_file()]
     for top in sorted(root.iterdir()):
@@ -242,6 +246,7 @@ def main() -> int:
     parser.add_argument("--backup", default="latest", help="id of a backup, or the most recent one")
     parser.add_argument("--serial", default="emulator-5554")
     parser.add_argument("--only", choices=("files",), help="copy this part and leave the rest as it is")
+    parser.add_argument("--folders", type=json.loads, help="JSON list of the only storage folders to copy")
     parser.add_argument("--report", type=Path, required=True)
     options = parser.parse_args()
     server = Server(options.server, options.user)
@@ -255,7 +260,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="atm-recover-") as temporary:
         folder = Path(temporary)
         for part, run in {
-            "files": lambda: recover_files(server, phone, options.backup, folder),
+            "files": lambda: recover_files(server, phone, options.backup, folder, options.folders),
             "contacts": lambda: recover_contacts(server, phone, options.backup),
             "calls": lambda: recover_calls(server, phone, options.backup),
             "messages": lambda: recover_messages(server, phone, options.backup),

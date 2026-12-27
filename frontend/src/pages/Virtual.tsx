@@ -12,31 +12,61 @@ import { BackupPicker, useSelection, WithBackup } from '@/lib/selection'
 
 type Part = { expected: number; recovered: number; error?: string; apps?: { package: string; label: string | null; outcome: string }[] }
 type Phone = {
-  id: string; name: string; network: boolean; created_at: string; expires_at: string | null; backup_at: string
+  id: string; name: string; network: boolean; folders: string[] | null; created_at: string; expires_at: string | null; backup_at: string
   device_name: string; status: string; step: string | null; error: string | null; snapshots: string[]
   report: Record<string, Part> | null
 }
-type Listing = { available: boolean; reason: string | null; service: { max_running: number; idle_minutes: number } | null; phones: Phone[] }
+type Listing = { available: boolean; reason: string | null; service: { max_running: number; idle_minutes: number; max_files_bytes: number } | null; phones: Phone[] }
 
 const OUTCOMES: Record<string, string> = {
   apk_not_in_backup: 'APK non presente nel backup', incompatible_architecture: 'non compatibile con il telefono virtuale',
   installation_refused: 'installazione rifiutata da Android',
 }
 
-function Create({ backup, onDone }: { backup: Backup; onDone: () => void }) {
+type Folder = { name: string; size: number; file_count: number }
+
+/** The smallest folders that fit together: a phone full of videos would not. */
+function fitting(folders: Folder[], room: number): string[] {
+  const chosen: string[] = []
+  for (const folder of [...folders].sort((a, b) => a.size - b.size)) {
+    room -= folder.size
+    if (room < 0) break
+    chosen.push(folder.name)
+  }
+  return chosen
+}
+
+function FolderChoice({ folders, chosen, room, onChange }: { folders: Folder[]; chosen: string[]; room: number; onChange: (names: string[]) => void }) {
+  const { t } = useTranslation()
+  const total = folders.filter((f) => chosen.includes(f.name)).reduce((sum, f) => sum + f.size, 0)
+  return (
+    <fieldset className="space-y-2 text-sm">
+      <legend className="mb-2 font-medium">{t('Cartelle da copiare')}</legend>
+      <div className="max-h-48 space-y-1 overflow-y-auto">{folders.map((folder) => <div key={folder.name} className="flex items-center justify-between gap-4"><Checkbox label={folder.name} checked={chosen.includes(folder.name)} onChange={(e) => onChange(e.target.checked ? [...chosen, folder.name] : chosen.filter((name) => name !== folder.name))} /><span className="text-xs text-muted">{formatBytes(folder.size)}</span></div>)}</div>
+      <p className={total > room ? 'text-bad' : 'text-muted'}>{formatBytes(total)} {t('scelti, spazio per')} {formatBytes(room)}. {t('Le altre cartelle restano consultabili nel backup.')}</p>
+    </fieldset>
+  )
+}
+
+function Create({ backup, room, onDone }: { backup: Backup; room: number; onDone: () => void }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const [kind, setKind] = useState('historical')
   const [name, setName] = useState(t('Recupero storico'))
   const [hours, setHours] = useState(24)
   const [network, setNetwork] = useState(false)
+  const storage = useQuery({ queryKey: ['files', backup.id, 'storage-folders'], queryFn: () => api<{ folders: Folder[] }>(`/backups/${backup.id}/files?path=storage&limit=1`) })
+  const folders = storage.data?.folders ?? []
+  const [picked, setPicked] = useState<{ backup: string; names: string[] } | null>(null)
+  const chosen = picked?.backup === backup.id ? picked.names : fitting(folders, room)
+  const tooLarge = folders.filter((f) => chosen.includes(f.name)).reduce((sum, f) => sum + f.size, 0) > room
   const choose = (value: string) => {
     setKind(value)
     setName(t(value === 'historical' ? 'Recupero storico' : 'Telefono di emergenza'))
     setNetwork(value === 'emergency')
   }
   const create = useMutation({
-    mutationFn: () => api('/virtual', 'POST', { backup_id: backup.id, name, network, expires_hours: kind === 'historical' ? hours : null }),
+    mutationFn: () => api('/virtual', 'POST', { backup_id: backup.id, name, network, folders: chosen.length === folders.length ? null : chosen, expires_hours: kind === 'historical' ? hours : null }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['virtual'] }).then(onDone),
   })
   return (
@@ -46,11 +76,12 @@ function Create({ backup, onDone }: { backup: Backup; onDone: () => void }) {
       </Field>
       <Field label={t('Nome')}><Input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
       {kind === 'historical' && <Field label={t('Durata')}><Select value={hours} onChange={(e) => setHours(Number(e.target.value))}>{[[4, '4 ore'], [24, '1 giorno'], [72, '3 giorni'], [168, '7 giorni']].map(([v, l]) => <option key={v} value={v}>{t(l as string)}</option>)}</Select></Field>}
+      {!!folders.length && <FolderChoice folders={folders} chosen={chosen} room={room} onChange={(names) => setPicked({ backup: backup.id, names })} />}
       <Checkbox label={t('Collega a Internet')} checked={network} onChange={(e) => setNetwork(e.target.checked)} />
       <p className="text-xs text-muted">{t(network ? 'Le applicazioni reinstallate potranno contattare i loro server e la tua rete.' : 'Il telefono virtuale non potrà raggiungere nessuna rete.')}</p>
       <p className="rounded-lg bg-raised px-3 py-2 text-sm">{t('Non è una copia del telefono: è un Android pulito con file, contatti, chiamate, SMS e applicazioni del backup. Account, password e dati privati delle applicazioni non ci sono. La preparazione richiede alcuni minuti.')}</p>
-      <ErrorText error={create.error} />
-      <Button type="submit" variant="primary" disabled={create.isPending}><Play />{t('Crea e avvia')}</Button>
+      <ErrorText error={storage.error ?? create.error} />
+      <Button type="submit" variant="primary" disabled={create.isPending || !storage.data || tooLarge}><Play />{t('Crea e avvia')}</Button>
     </form>
   )
 }
@@ -125,6 +156,7 @@ function PhoneCard({ phone, idleMinutes }: { phone: Phone; idleMinutes: number }
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="space-y-4">
           <p className="text-sm text-muted">{phone.expires_at ? `${t('Si elimina il')} ${formatDate(phone.expires_at)}` : t('Resta finché non lo elimini.')}{idleMinutes > 0 && <> {t('Si spegne se nessuno guarda lo schermo per')} {idleMinutes} {t('minuti')}.</>}</p>
+          {phone.folders && <p className="text-sm text-muted">{t('Cartelle copiate')}: {phone.folders.join(', ') || t('nessuna')}.</p>}
           {phone.report && <Report report={phone.report} />}
           <div className="flex flex-wrap gap-2">
             {visible && <Button variant="primary" onClick={() => setWatching(!watching)}><MonitorSmartphone />{t(watching ? 'Nascondi lo schermo' : 'Mostra lo schermo')}</Button>}
@@ -179,7 +211,7 @@ export default function Virtual({ user }: { user: User }) {
         {data.phones.map((phone) => <PhoneCard key={phone.id} phone={phone} idleMinutes={data.service?.idle_minutes ?? 0} />)}
       </>}</Loaded>
       <Modal open={creating && canCreate} onClose={() => setCreating(false)} title={t('Nuovo telefono virtuale')}>
-        <div className="space-y-4"><BackupPicker selection={selection} /><WithBackup selection={selection}>{(backup) => <Create backup={backup} onDone={() => setCreating(false)} />}</WithBackup></div>
+        <div className="space-y-4"><BackupPicker selection={selection} /><WithBackup selection={selection}>{(backup) => <Create backup={backup} room={listing.data?.service?.max_files_bytes ?? 0} onDone={() => setCreating(false)} />}</WithBackup></div>
       </Modal>
     </Page>
   )

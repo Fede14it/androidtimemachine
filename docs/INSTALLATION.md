@@ -4,7 +4,8 @@
 
 - Linux x86-64 con Docker Engine e Compose v2; 2 CPU e 4 GB di RAM bastano per pochi telefoni.
 - Spazio per i repository: circa quanto i dati del telefono, più le versioni modificate.
-- Un disco locale veloce per l'area di lavoro, con spazio almeno pari al primo backup.
+- Un disco locale veloce per l'area di lavoro, con almeno 40 GB liberi. I backup più grandi arrivano a tappe di 32 GB
+  (`ATM_CHECKPOINT_BYTES`), o più piccole se lo spazio è poco. Un singolo file deve comunque entrarci per intero.
 - Un nome HTTPS raggiungibile dal telefono. L'app rifiuta HTTP.
 
 ## 1. Configurazione

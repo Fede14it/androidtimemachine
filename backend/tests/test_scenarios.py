@@ -1,10 +1,12 @@
 """Acceptance scenarios of the specification, through the public APIs and the reference client."""
 
+import hashlib
 import io
 import os
 import random
 import shutil
 import subprocess
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -133,8 +135,6 @@ def test_07_interrupted_upload_resumes(web: Web, phone: Agent, tmp_path: Path) -
     part = tmp_path.parent / "part.bin"
     part.write_bytes(content[:600_000])
     url = f"/backups/{started}/content/{entry['sha256']}"
-    import hashlib
-
     digest = {"X-Chunk-SHA256": hashlib.sha256(content[:600_000]).hexdigest()}
     phone.ok("PUT", url, params={"offset": 0}, content=content[:600_000], headers=digest)
     # A repeated chunk (lost response) is refused and tells the right offset.
@@ -147,6 +147,71 @@ def test_07_interrupted_upload_resumes(web: Web, phone: Agent, tmp_path: Path) -
     assert result["sent_bytes"] == 400_000
     assert web.content(web.files(result["id"], "storage/Movies")["v.mp4"]["id"]) == content
     assert web.ok("GET", f"/backups/{started}")["status"] == "aborted"
+
+
+def test_a_large_first_backup_is_archived_in_steps(
+    web: Web, phone: Agent, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = {f"storage/DCIM/{n}.jpg": noise(400_000, 50 + n) for n in range(5)}
+    write(tmp_path, files)
+    monkeypatch.setattr(get_settings(), "checkpoint_bytes", 700_000)
+    waiting: list[int] = []
+
+    def archive(_: str) -> None:
+        run_jobs()
+        blobs = store.device_staging(uuid.UUID(phone.state["device_id"])) / "blobs"
+        waiting.append(sum(file.stat().st_size for file in blobs.iterdir()))
+
+    monkeypatch.setattr(phone, "wait", archive)
+    last = backup(web, phone, tmp_path)
+    assert last["sent_bytes"] == 2_000_000  # Nothing travels twice.
+    assert waiting == [0, 0]  # What was archived no longer takes space in the staging area.
+    steps = web.ok("GET", "/backups", params={"published_only": True})
+    assert [(step["partial"], step["file_count"]) for step in steps] == [(False, 5), (True, 4), (True, 2)]
+    for path, content in files.items():
+        name = path.rpartition("/")[2]
+        assert web.content(web.files(last["id"], "storage/DCIM")[name]["id"]) == content
+    done = [n for n in web.ok("GET", "/notifications")["items"] if n["kind"] == "backup_completed"]
+    assert len(done) == 1
+
+    # A later step does not treat as deleted, or lose, what the phone had not reached yet.
+    write(tmp_path, {f"storage/DCIM/0{n}.jpg": noise(400_000, 60 + n) for n in range(3)})
+    (tmp_path / "storage/DCIM/4.jpg").unlink()
+    last = backup(web, phone, tmp_path)
+    step = web.ok("GET", "/backups", params={"published_only": True})[1]
+    assert (step["partial"], step["file_count"], step["files_deleted"]) == (True, 7, 0)
+    assert (last["file_count"], last["files_added"], last["files_deleted"]) == (7, 1, 1)
+    for item in (step, last):
+        web.ok("POST", f"/backups/{item['id']}/verify")
+    run_jobs()
+    assert web.ok("GET", f"/backups/{step['id']}")["integrity"] == "verified"
+    assert web.ok("GET", f"/backups/{last['id']}")["integrity"] == "verified"
+
+
+def test_a_step_keeps_half_sent_files_and_refuses_a_full_disk(
+    web: Web, phone: Agent, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tmp_path, {"storage/DCIM/a.jpg": noise(1000, 70), "storage/DCIM/b.jpg": noise(5000, 71)})
+    entries = phone.scan(tmp_path)
+    categories = [{"category": "dcim", "included": True}]
+    started = phone.ok("POST", "/backups", json={"categories": categories})["backup_id"]
+    base = f"/backups/{started}"
+    phone.ok("POST", f"{base}/entries", json={"entries": entries})
+    commit = {"file_count": 2, "partial": True}
+    assert phone.call("POST", f"{base}/commit", json=commit).status_code == 409
+    phone.upload(started, tmp_path / "storage/DCIM/a.jpg", entries[0]["sha256"], 0, 1000)
+    half = noise(5000, 71)[:3000]
+    digest = {"X-Chunk-SHA256": hashlib.sha256(half).hexdigest()}
+    target = f"{base}/content/{entries[1]['sha256']}"
+    phone.ok("PUT", target, params={"offset": 0}, content=half, headers=digest)
+    phone.ok("POST", f"{base}/commit", json=commit)
+    run_jobs()
+    assert web.ok("GET", base)["file_count"] == 1
+    monkeypatch.setattr(get_settings(), "min_free_bytes", 2**62)
+    again = phone.call("POST", "/backups", json={"categories": categories})
+    assert again.status_code == 507
+    monkeypatch.setattr(get_settings(), "min_free_bytes", 0)
+    assert backup(web, phone, tmp_path)["sent_bytes"] == 2000
 
 
 def test_file_that_vanishes_during_the_backup_is_reported(web: Web, phone: Agent, tmp_path: Path) -> None:

@@ -95,6 +95,7 @@ jobs:
         run: |
           scripts/init-env.sh
           sed -i -e 's/^ATM_COOKIE_SECURE=.*/ATM_COOKIE_SECURE=false/' -e 's|^ATM_PUBLIC_URL=.*|ATM_PUBLIC_URL=http://10.0.2.2:8080|' \
+            -e 's/^ATM_CHECKPOINT_BYTES=.*/ATM_CHECKPOINT_BYTES=5000000/' \
             -e "s/^ATM_UID=.*/ATM_UID=$(id -u)/" -e "s/^ATM_GID=.*/ATM_GID=$(id -g)/" \
             -e "s/^ATM_VIRTUAL_TOKEN=.*/ATM_VIRTUAL_TOKEN=$(openssl rand -hex 32)/" \
             -e 's|^ATM_VIRTUAL_URL=.*|ATM_VIRTUAL_URL=http://172.17.0.1:8090|' .env
