@@ -113,8 +113,10 @@ ogni file accanto alla destinazione, ne verifica l'hash e lo mette al suo posto 
 
 ## Android virtuale
 
-Il prototipo in `virtualization/` usa le stesse API pubbliche della dashboard, con i permessi di un utente
-normale. Va eseguito su una macchina virtuale separata: esegue applicazioni di cui il server non deve fidarsi.
+Il servizio in `virtualization/orchestrator.py` gira su una macchina virtuale separata, perché esegue applicazioni di
+cui il server non deve fidarsi. Il server gli chiede di creare un telefono e gli consegna un token che legge un solo
+backup; il video e i comandi passano dal server, che controlla a chi appartiene il telefono. Il database conserva solo
+il proprietario e la scadenza: lo stato lo conosce il servizio, che elimina i telefoni scaduti anche a server spento.
 Vedi [VIRTUAL_RECOVERY](VIRTUAL_RECOVERY.md).
 
 ## Scelte e conseguenze

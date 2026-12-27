@@ -39,11 +39,14 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 
 | Attività | Stato |
 | --- | --- |
-| Servizio separato che crea, avvia, ferma ed elimina gli ambienti | Da fare |
-| Schermo nel browser con tastiera, mouse e tocco | Da fare |
-| Recupero storico senza rete, con scadenza automatica | Da fare |
-| Telefono di emergenza persistente | Da fare |
-| Snapshot dello stato virtuale | Da fare |
+| Servizio separato che crea, avvia, ferma ed elimina gli ambienti | Fatto |
+| Schermo nel browser con tastiera, mouse e tocco | Fatto; il testo dalla tastiera non è ancora provato su Android |
+| Recupero storico senza rete, con scadenza automatica | Fatto |
+| Telefono di emergenza persistente | Fatto |
+| Snapshot dello stato virtuale | Fatto |
+| Rotazione dello schermo, invio e scaricamento di file | Da fare |
+| Aggiornamento del telefono di emergenza con un backup più recente | Da fare |
+| Spegnimento per inattività, notifiche e riepilogo nella dashboard | Da fare |
 
 ## Fase 4: produzione
 

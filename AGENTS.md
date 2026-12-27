@@ -11,7 +11,7 @@ Vale per persone e assistenti automatici. Leggi prima [ROADMAP.md](ROADMAP.md) p
 | `backend/atm/worker` | Coda durevole in PostgreSQL, operazioni e pianificazione |
 | `frontend/src` | Dashboard React; una pagina per file in `pages/` |
 | `android/app` | App companion in Kotlin e Compose |
-| `virtualization` | Emulatore e recupero di un backup in Android virtuale |
+| `virtualization` | Servizio dei telefoni virtuali, emulatore e recupero di un backup |
 | `scripts` | Client di riferimento del protocollo, copia e ricostruzione del server |
 | `tests/e2e` | Prove con telefono virtuale e server reale |
 | `docs` | Documentazione in italiano |

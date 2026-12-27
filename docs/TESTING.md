@@ -18,7 +18,7 @@ telefono Android 15 virtuale, contro il server avviato con Docker Compose.
 | 7 | Ripresa di un invio interrotto | Superato | Superato: rete tolta durante l'invio |
 | 8 | Rilevamento di un backup corrotto | Superato: un repository danneggiato di proposito | Non riguarda l'app |
 | 9 | Ripristino su un secondo dispositivo | Superato | Ripristino sullo stesso telefono superato; su un secondo telefono non provato |
-| 10 | Android virtuale con dati recuperati | | Superato da riga di comando: 17 file identici, contatti, messaggi, chiamate e 4 app reinstallate senza dati |
+| 10 | Android virtuale con dati recuperati | | Superato dalla dashboard: 17 file identici, contatti, messaggi, chiamate e 4 app reinstallate senza dati |
 | 11 | Consultazione senza il telefono | Superato, anche nel browser | Non riguarda l'app |
 | 12 | Ricostruzione del server da una copia | Superato a mano: 4 backup e 130 file con hash identici | Non riguarda l'app |
 
@@ -30,6 +30,7 @@ In tutti i casi i file ripristinati sono stati confrontati con gli originali tra
 | --- | --- |
 | Backend | Test con PostgreSQL, Valkey e restic reali: isolamento tra utenti, ruoli, sessioni, limiti ai tentativi, percorsi malevoli, retention, OIDC con provider simulato, webhook, SMTP e metriche con server locali |
 | Dashboard | Tutte le 17 pagine aperte in Chromium, tema scuro e chiaro, larghezza da telefono, associazione completa, aggiornamento in tempo reale |
+| Telefoni virtuali | Android 15 in emulatore, usato da Chrome: video, tocco e tasto Home; nessun accesso a Internet senza rete; porte di ADB chiuse all'esterno; snapshot salvato, ripreso ed eliminato; dati conservati dopo lo spegnimento; telefono di emergenza con Internet. Scadenza provata senza emulatore |
 | Docker Compose | Avvio da zero, controlli di salute, copia e ricostruzione |
 | Copia esterna | Cartella locale. Lo script rifiuta di sovrascrivere un'installazione esistente |
 | App | Test unitari di formati, cartelle, esclusioni, percorsi e pianificazione; lint di Android |

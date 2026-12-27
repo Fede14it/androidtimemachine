@@ -31,6 +31,6 @@ cat /sys/module/kvm_amd/parameters/nested     # deve rispondere 1
 Se risponde `0`, si attiva con `options kvm-amd nested=1` in `/etc/modprobe.d/kvm-amd.conf`; ha effetto dopo il
 riavvio dell'host. È una modifica all'host: valutala prima. Con CPU Intel il modulo è `kvm_intel`.
 
-Per la VM: CPU di tipo `host`, 4 core, 8 GB di RAM, 40 GB di disco. Dentro la VM `/dev/kvm` deve esistere. Limita con
+Per la VM: CPU di tipo `host`, 4 core, 8 GB di RAM, 60 GB di disco. Dentro la VM `/dev/kvm` deve esistere. Limita con
 il firewall di Proxmox l'uscita della VM: le serve solo l'indirizzo del server e, se vuoi installare
 aggiornamenti, Internet.

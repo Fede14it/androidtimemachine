@@ -73,7 +73,7 @@ jobs:
           name: android-reports
           path: android/app/build/reports
 
-  # The real app on a virtual phone against the real stack, then the backup recovered on another virtual phone.
+  # The real app on a virtual phone against the real stack, then the backup recovered on virtual phones.
   phone:
     needs: [backend, frontend, android]
     runs-on: ubuntu-latest
@@ -95,7 +95,9 @@ jobs:
         run: |
           scripts/init-env.sh
           sed -i -e 's/^ATM_COOKIE_SECURE=.*/ATM_COOKIE_SECURE=false/' -e 's|^ATM_PUBLIC_URL=.*|ATM_PUBLIC_URL=http://10.0.2.2:8080|' \
-            -e "s/^ATM_UID=.*/ATM_UID=$(id -u)/" -e "s/^ATM_GID=.*/ATM_GID=$(id -g)/" .env
+            -e "s/^ATM_UID=.*/ATM_UID=$(id -u)/" -e "s/^ATM_GID=.*/ATM_GID=$(id -g)/" \
+            -e "s/^ATM_VIRTUAL_TOKEN=.*/ATM_VIRTUAL_TOKEN=$(openssl rand -hex 32)/" \
+            -e 's|^ATM_VIRTUAL_URL=.*|ATM_VIRTUAL_URL=http://172.17.0.1:8090|' .env
           mkdir -p data work
           docker compose up -d --build --wait || { docker compose logs; exit 1; }
           password=$(sed -n 's/^ATM_ADMIN_PASSWORD=//p' .env)
@@ -106,22 +108,26 @@ jobs:
         run: |
           virtualization/emulator.sh start phone
           python3 tests/e2e/companion.py --app apk/debug/app-debug.apk \
-            --tests apk/androidTest/debug/app-debug-androidTest.apk --output backup-id
+            --tests apk/androidTest/debug/app-debug-androidTest.apk --output backup-id --screenshots screenshots
           virtualization/emulator.sh stop
+          adb kill-server  # The next step checks that no virtual phone opens the adb ports here.
           rm -rf ~/.android/avd/phone.*
-      - name: Recover the backup on a clean virtual phone
+      - name: Recover the backup on virtual phones from the dashboard
         run: |
-          virtualization/emulator.sh start recovery
-          python3 virtualization/recover.py --server http://127.0.0.1:8080 --user admin \
-            --backup "$(cat backup-id)" --report recovery.json
-          python3 tests/e2e/check_recovery.py recovery.json
-          mkdir -p screenshots
-          adb shell am start -W -a android.intent.action.VIEW -d content://com.android.contacts/contacts
-          sleep 5; adb exec-out screencap -p > screenshots/contacts.png
-          adb shell am start -W -n org.androidtimemachine.companion/.ui.MainActivity
-          sleep 5; adb exec-out screencap -p > screenshots/companion.png
+          sudo apt-get install -y passt
+          # Ubuntu does not let normal users create network namespaces: see docs/VIRTUAL_RECOVERY.md.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q -r virtualization/requirements.txt playwright
+          ATM_VIRTUAL_TOKEN=$(sed -n 's/^ATM_VIRTUAL_TOKEN=//p' .env) ATM_SERVER=http://127.0.0.1:8080 \
+            ATM_VIRTUAL_BIND=172.17.0.1 nohup /tmp/venv/bin/python virtualization/orchestrator.py >/tmp/orchestrator.log 2>&1 &
+          timeout 900 sh -c 'until curl -s -o /dev/null http://172.17.0.1:8090/status; do sleep 2; done'
+          /tmp/venv/bin/python tests/e2e/virtual.py --public-url http://10.0.2.2:8080 \
+            --backup "$(cat backup-id)" --report recovery.json --screenshots screenshots
       - if: failure()
-        run: docker compose logs --tail 200 api worker | grep -v /api/health; tail -n 50 /tmp/emulator-*.log
+        run: |
+          docker compose logs --tail 200 api worker | grep -v /api/health
+          tail -n 100 /tmp/emulator-*.log /tmp/orchestrator.log ~/atm-virtual/phones/*/emulator.log
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -304,6 +304,21 @@ class RestoreRequest(Base):
     finished_at: Mapped[datetime | None]
 
 
+class VirtualPhone(Base):
+    """Who a virtual phone belongs to. What it is doing is only known by the service that runs it."""
+
+    __tablename__ = "virtual_phones"
+
+    id: Mapped[uuid.UUID] = _uuid()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    backup_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("backups.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(100))
+    network: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # NULL means that it stays until somebody deletes it.
+    expires_at: Mapped[datetime | None]
+
+
 class Job(Base):
     __tablename__ = "jobs"
 

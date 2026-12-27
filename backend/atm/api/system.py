@@ -118,7 +118,6 @@ def overview(user: CurrentUser, db: Db) -> dict[str, Any]:
             }
             for backup in history
         ],
-        "virtual_environments": None,
     }
 
 
@@ -323,12 +322,6 @@ def audit_log(_: Admin, db: Db, limit: Annotated[int, Query(ge=1, le=1000)] = 20
     return [{field: getattr(row, field) for field in fields} for row in rows]
 
 
-@router.get("/virtual/capabilities")
-def virtual_capabilities(_: CurrentUser) -> dict[str, Any]:
-    """The dashboard asks before offering a virtual phone. This version has no orchestrator for it."""
-    return {"available": False, "reason": "orchestrator_not_implemented"}
-
-
 # --- live events -------------------------------------------------------------------------------------
 
 
@@ -338,21 +331,27 @@ def _authenticate(token: str) -> tuple[uuid.UUID, str] | None:
         return (user.id, user.role) if user else None
 
 
-@router.websocket("/ws")
-async def live_events(socket: WebSocket) -> None:
+async def websocket_identity(socket: WebSocket) -> tuple[uuid.UUID, str] | None:
     """The first message must be the access token, which so stays out of URLs and proxy logs."""
     origin = socket.headers.get("origin")
     if origin and urlsplit(origin).netloc != urlsplit(get_settings().public_url).netloc:
         await socket.close(code=status.WS_1008_POLICY_VIOLATION)
-        return
+        return None
     await socket.accept()
     try:
         token = await asyncio.wait_for(socket.receive_text(), timeout=10)
     except (TimeoutError, WebSocketDisconnect):
-        return
+        return None
     identity = await run_in_threadpool(_authenticate, token)
     if identity is None:
         await socket.close(code=status.WS_1008_POLICY_VIOLATION)
+    return identity
+
+
+@router.websocket("/ws")
+async def live_events(socket: WebSocket) -> None:
+    identity = await websocket_identity(socket)
+    if identity is None:
         return
     user_id, role = identity
 

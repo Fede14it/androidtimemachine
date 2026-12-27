@@ -18,7 +18,7 @@ contatti, messaggi e applicazioni reinstallate, ma le applicazioni si aprono com
 | Orario esatto dei backup | Non garantibile: decide Android (Doze, WorkManager) |
 | Dati privati di altre app senza root | Non realizzabile |
 | Copia avviabile e identica del telefono | Non realizzabile |
-| Android virtuale con la parte recuperabile | Realizzabile, prototipo in `virtualization/` |
+| Android virtuale con la parte recuperabile | Realizzabile, vedi [VIRTUAL_RECOVERY](VIRTUAL_RECOVERY.md) |
 
 ## Perché non si può fare di più senza root
 

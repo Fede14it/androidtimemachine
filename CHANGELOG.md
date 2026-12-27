@@ -12,4 +12,4 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 - Script per la copia e la ricostruzione del server.
 - Pagina interattiva delle API, esportazione delle password dei repository, esempi per systemd e Prometheus.
 - Documentazione completa in italiano.
-- Prototipo di recupero di un backup in un emulatore Android.
+- Telefoni virtuali dalla dashboard: recupero di un backup in un Android isolato, schermo nel browser, snapshot.

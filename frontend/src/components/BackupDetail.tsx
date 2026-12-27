@@ -97,7 +97,7 @@ export function BackupDetail({ backup, user, owned }: { backup: Backup; user: Us
           <Button onClick={() => setComparing(true)}><GitCompare />{t('Confronta')}</Button>
           <Button onClick={() => run.mutate({ action: () => downloadZip(backup.id, ['storage', 'external', 'data', 'apks']) })}><Download />{t('Scarica tutto')}</Button>
           {user.role !== 'readonly' && <Button onClick={() => navigate(`/restore${link}`)}><RotateCcw />{t('Ripristina')}</Button>}
-          <Button onClick={() => navigate('/virtual')}><MonitorSmartphone />{t('Avvia telefono virtuale')}</Button>
+          <Button onClick={() => navigate(`/virtual${link}`)}><MonitorSmartphone />{t('Avvia telefono virtuale')}</Button>
           {canWrite && <>
             <Button onClick={() => run.mutate({ action: () => api(`/backups/${backup.id}/protection`, 'PUT', { protected: !backup.protected }) })}>{backup.protected ? <LockOpen /> : <Lock />}{backup.protected ? t('Togli protezione') : t('Proteggi')}</Button>
             <Button onClick={() => run.mutate({ action: () => api(`/backups/${backup.id}/verify`, 'POST'), done: 'Verifica avviata: il risultato comparirà qui e nelle attività.' })}><ShieldCheck />{t('Verifica tutto')}</Button>

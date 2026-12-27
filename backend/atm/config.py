@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     device_offline_minutes: int = 24 * 60
     stale_backup_hours: int = 24
     metrics_token: SecretStr | None = None
+    # The service that runs virtual phones, on its own machine and on an internal network.
+    virtual_url: str | None = None
+    virtual_token: SecretStr | None = None
     docs_enabled: bool = True
 
     @field_validator("secret_key", "master_key")
@@ -65,7 +68,8 @@ class Settings(BaseSettings):
 
     @field_validator(
         "staging_dir", "cache_dir", "admin_username", "admin_password", "oidc_issuer", "oidc_client_id",
-        "oidc_client_secret", "oidc_allowed_group", "metrics_token", mode="before",
+        "oidc_client_secret", "oidc_allowed_group", "metrics_token", "virtual_url", "virtual_token",
+        mode="before",
     )  # fmt: skip
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:

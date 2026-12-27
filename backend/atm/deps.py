@@ -39,8 +39,23 @@ def user_from_token(db: Session, token: str) -> User | None:
     return user if user and user.active else None
 
 
-def current_user(credentials: Credentials, db: Db) -> User:
-    user = user_from_token(db, credentials.credentials) if credentials else None
+RECOVERY_READS = ("zip-ticket", "contacts", "calls", "messages", "apps")
+
+
+def _recovery_user(db: Session, request: Request, token: str) -> User | None:
+    """A virtual phone is filled with a token that reads the content of one backup and nothing else."""
+    claims = decode_jwt("recovery", token)
+    if claims is None or request.path_params.get("backup_id") != claims["backup"]:
+        return None
+    if request.url.path.partition(f"/backups/{claims['backup']}/")[2].split("/")[0] not in RECOVERY_READS:
+        return None
+    user = db.get(User, uuid.UUID(claims["sub"]))
+    return user if user and user.active else None
+
+
+def current_user(request: Request, credentials: Credentials, db: Db) -> User:
+    token = credentials.credentials if credentials else ""
+    user = user_from_token(db, token) or _recovery_user(db, request, token)
     if user is None:
         raise _unauthorized()
     return user

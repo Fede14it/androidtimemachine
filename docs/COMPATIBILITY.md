@@ -45,7 +45,7 @@ senza root · **Impossibile** = non recuperabile in nessun caso · **Sperimental
 | Cuttlefish | Sperimentale | Alternativa da valutare |
 | Waydroid | Sperimentale | Non adatto a un server senza desktop |
 | ReDroid | Sperimentale | Scartato: container privilegiato |
-| scrcpy | Senza root | Utile per vedere un emulatore dalla stessa rete, tramite tunnel |
+| scrcpy | Senza root | Il suo componente server mostra il telefono virtuale nella dashboard |
 | API di Proxmox VE | Senza root | Prevista per creare VM dedicate, non implementata |
 | API di TrueNAS | Senza root | JSON-RPC su WebSocket; la vecchia REST è rimossa dalla 27. Non implementata |
 | Snapshot e clone ZFS | Senza root | Snapshot consigliati come protezione aggiuntiva; vedi [TRUENAS](TRUENAS.md) |
