@@ -205,7 +205,11 @@ class Phone:
             "1\n/sdcard/DCIM", BOOT_SECONDS,
         )  # fmt: skip
         await self.adb("push", str(DATA / "scrcpy-server"), "/data/local/tmp/scrcpy-server.jar")
-        await self.adb("shell", "wm dismiss-keyguard; svc power stayon true")
+        # Nobody turns this phone in their hands: left on, the sensor would undo the rotation asked by the viewer.
+        await self.adb(
+            "shell",
+            "wm dismiss-keyguard; svc power stayon true; settings put system accelerometer_rotation 0",
+        )
         self.last_used = time.monotonic()
 
     async def wait_for(self, probe: Callable[[], Awaitable[str]], expected: str, seconds: float) -> None:
