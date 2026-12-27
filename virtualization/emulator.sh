@@ -23,7 +23,7 @@ case $command in
     emulator -list-avds | grep -qx "$name" || echo no | avdmanager create avd -n "$name" -k "$image" -d pixel_6
     log=${EMULATOR_LOG:-/tmp/emulator-$name.log}
     nohup emulator -avd "$name" -wipe-data -no-window -no-audio -no-boot-anim -no-snapshot \
-      -gpu swiftshader_indirect -memory 3072 -cores 2 -partition-size 6144 >"$log" 2>&1 &
+      -gpu swiftshader_indirect -memory 3072 -cores 2 -partition-size "${EMULATOR_DISK_MB:-6144}" -no-metrics >"$log" 2>&1 &
     pid=$!
     sleep 5
     kill -0 $pid 2>/dev/null || { echo "L'emulatore non è partito:" >&2; tail -30 "$log" >&2; exit 1; }
