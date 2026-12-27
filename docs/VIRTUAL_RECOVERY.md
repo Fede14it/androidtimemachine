@@ -16,10 +16,15 @@ telefono**: è un Android pulito in cui viene ricreata la parte recuperabile, co
 
 - **Recupero storico**: per rivedere una data passata. Senza rete, si elimina da solo alla scadenza.
 - **Telefono di emergenza**: resta finché non lo elimini e conserva ciò che fai al suo interno. Può usare Internet;
-  gli account vanno aggiunti a mano, come su un telefono nuovo.
+  gli account vanno aggiunti a mano, come su un telefono nuovo. «Aggiorna i file» vi copia i file dell'ultimo backup:
+  quelli con lo stesso percorso vengono sostituiti, mentre applicazioni, account e contatti restano come sono.
 
 Gli snapshot salvano lo stato del telefono virtuale acceso, fino a cinque, e permettono di tornarci. Non toccano il
 backup.
+
+Dallo schermo si usano tocco, tastiera, tasti di Android e rotazione. «Scambia file» invia e scarica file, fino a
+512 MB ciascuno, attraverso la cartella Download del telefono virtuale; un nome già presente non viene sovrascritto.
+Un telefono acceso che nessuno guarda si spegne da solo dopo due ore e conserva i suoi dati.
 
 ## Come funziona
 
@@ -63,6 +68,7 @@ Crea `/etc/atm-virtual.env`, leggibile solo da root:
 | `ATM_VIRTUAL_DATA` | Dove tenere i telefoni; predefinita `~/atm-virtual` |
 | `ATM_VIRTUAL_MAX_RUNNING` | Telefoni accesi insieme; predefinito 1 |
 | `ATM_VIRTUAL_MEMORY_MB`, `ATM_VIRTUAL_CORES` | Per ogni telefono; predefiniti 3072 e 2 |
+| `ATM_VIRTUAL_IDLE_MINUTES` | Minuti senza nessuno davanti allo schermo prima dello spegnimento; predefinito 120, 0 lo disattiva |
 
 ```sh
 sudo cp ../infrastructure/systemd/atm-virtual.service /etc/systemd/system/

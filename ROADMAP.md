@@ -44,9 +44,9 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | Recupero storico senza rete, con scadenza automatica | Fatto |
 | Telefono di emergenza persistente | Fatto |
 | Snapshot dello stato virtuale | Fatto |
-| Rotazione dello schermo, invio e scaricamento di file | Da fare |
-| Aggiornamento del telefono di emergenza con un backup più recente | Da fare |
-| Spegnimento per inattività, notifiche e riepilogo nella dashboard | Da fare |
+| Rotazione dello schermo, invio e scaricamento di file | Scritto, prova in corso |
+| Aggiornamento del telefono di emergenza con un backup più recente | Scritto, prova in corso |
+| Spegnimento per inattività, notifiche e riepilogo nella dashboard | Scritto, prova in corso |
 
 ## Fase 4: produzione
 

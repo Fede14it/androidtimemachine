@@ -241,6 +241,7 @@ def main() -> int:
     parser.add_argument("--user", help="not needed with ATM_TOKEN")
     parser.add_argument("--backup", default="latest", help="id of a backup, or the most recent one")
     parser.add_argument("--serial", default="emulator-5554")
+    parser.add_argument("--only", choices=("files",), help="copy this part and leave the rest as it is")
     parser.add_argument("--report", type=Path, required=True)
     options = parser.parse_args()
     server = Server(options.server, options.user)
@@ -260,6 +261,8 @@ def main() -> int:
             "messages": lambda: recover_messages(server, phone, options.backup),
             "apps": lambda: recover_apps(server, phone, options.backup, folder),
         }.items():
+            if options.only not in (None, part):
+                continue
             print(f"step: {part}", file=sys.stderr, flush=True)
             try:
                 report[part] = run()

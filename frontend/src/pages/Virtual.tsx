@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Camera, MonitorSmartphone, Play, Plus, Power, Trash2, Undo2 } from 'lucide-react'
+import { Camera, Download, FileUp, MonitorSmartphone, Play, Plus, Power, RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { PhoneScreen } from '@/components/PhoneScreen'
 import { Badge, Button, Card, Checkbox, Empty, ErrorText, Field, Input, Loaded, Modal, Page, Select } from '@/components/ui'
-import { api, type Backup, type User } from '@/lib/api'
-import { formatDate } from '@/lib/format'
+import { api, apiUpload, downloadBlob, type Backup, type User } from '@/lib/api'
+import { formatBytes, formatDate } from '@/lib/format'
 import { VIRTUAL_PARTS, VIRTUAL_STATUS, VIRTUAL_STEP } from '@/lib/labels'
 import { BackupPicker, useSelection, WithBackup } from '@/lib/selection'
 
@@ -16,7 +16,7 @@ type Phone = {
   device_name: string; status: string; step: string | null; error: string | null; snapshots: string[]
   report: Record<string, Part> | null
 }
-type Listing = { available: boolean; reason: string | null; service: { max_running: number } | null; phones: Phone[] }
+type Listing = { available: boolean; reason: string | null; service: { max_running: number; idle_minutes: number } | null; phones: Phone[] }
 
 const OUTCOMES: Record<string, string> = {
   apk_not_in_backup: 'APK non presente nel backup', incompatible_architecture: 'non compatibile con il telefono virtuale',
@@ -71,11 +71,41 @@ function Report({ report }: { report: Record<string, Part> }) {
   )
 }
 
-function PhoneCard({ phone }: { phone: Phone }) {
+function SharedFiles({ id }: { id: string }) {
+  const { t } = useTranslation()
+  const client = useQueryClient()
+  const path = `/virtual/${id}/files`
+  const files = useQuery({ queryKey: ['virtual', id, 'files'], queryFn: () => api<{ name: string; size: number }[]>(path) })
+  const upload = useMutation({
+    mutationFn: async (chosen: File[]) => { for (const file of chosen) await apiUpload(`${path}/${encodeURIComponent(file.name)}`, file) },
+    onSettled: () => client.invalidateQueries({ queryKey: ['virtual', id, 'files'] }),
+  })
+  const save = useMutation({ mutationFn: (name: string) => downloadBlob(`${path}/${encodeURIComponent(name)}`, name) })
+  return (
+    <div className="space-y-2 rounded-lg bg-raised p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p>{t('Cartella Download del telefono virtuale')}</p>
+        <div className="flex gap-2">
+          <Button size="sm" variant="ghost" aria-label={t('Aggiorna l’elenco')} title={t('Aggiorna l’elenco')} onClick={() => void files.refetch()}><RefreshCw /></Button>
+          <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface px-3 font-medium focus-within:outline-2 [&_svg]:size-4">
+            <FileUp />{t(upload.isPending ? 'Invio in corso…' : 'Invia file')}
+            <input type="file" multiple className="sr-only" disabled={upload.isPending} onChange={(e) => { upload.mutate([...(e.target.files ?? [])]); e.target.value = '' }} />
+          </label>
+        </div>
+      </div>
+      <ErrorText error={files.error ?? upload.error ?? save.error} />
+      {files.data?.length === 0 && <p className="text-muted">{t('Nessun file.')}</p>}
+      <ul className="max-h-60 overflow-y-auto">{files.data?.map((file) => <li key={file.name} className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span><span className="text-xs text-muted">{formatBytes(file.size)}</span><Button size="sm" variant="ghost" disabled={save.isPending} aria-label={`${t('Scarica')} ${file.name}`} onClick={() => save.mutate(file.name)}><Download /></Button></li>)}</ul>
+    </div>
+  )
+}
+
+function PhoneCard({ phone, idleMinutes }: { phone: Phone; idleMinutes: number }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const [watching, setWatching] = useState(false)
-  const [deleting, setDeleting] = useState(false)
+  const [confirming, setConfirming] = useState<'delete' | 'refresh' | null>(null)
+  const [sharing, setSharing] = useState(false)
   const [snapshot, setSnapshot] = useState('')
   const change = useMutation({
     mutationFn: ({ path, method = 'POST' }: { path: string; method?: string }) => api(`/virtual/${phone.id}${path}`, method),
@@ -92,17 +122,22 @@ function PhoneCard({ phone }: { phone: Phone }) {
       </div>
       {phone.step && <p role="status" className="mt-3 text-sm">{t(VIRTUAL_STEP[phone.step] ?? 'Preparazione')}…</p>}
       {phone.error && <p className="mt-3 rounded-lg bg-bad/10 px-3 py-2 text-sm text-bad">{phone.error}</p>}
-      <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_auto]">
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="space-y-4">
-          <p className="text-sm text-muted">{phone.expires_at ? `${t('Si elimina il')} ${formatDate(phone.expires_at)}` : t('Resta finché non lo elimini.')}</p>
+          <p className="text-sm text-muted">{phone.expires_at ? `${t('Si elimina il')} ${formatDate(phone.expires_at)}` : t('Resta finché non lo elimini.')}{idleMinutes > 0 && <> {t('Si spegne se nessuno guarda lo schermo per')} {idleMinutes} {t('minuti')}.</>}</p>
           {phone.report && <Report report={phone.report} />}
           <div className="flex flex-wrap gap-2">
             {visible && <Button variant="primary" onClick={() => setWatching(!watching)}><MonitorSmartphone />{t(watching ? 'Nascondi lo schermo' : 'Mostra lo schermo')}</Button>}
             {phone.status === 'stopped' && <Button variant="primary" disabled={busy} onClick={() => change.mutate({ path: '/start' })}><Play />{t('Accendi')}</Button>}
             {running && <Button disabled={busy} onClick={() => change.mutate({ path: '/stop' })}><Power />{t('Spegni')}</Button>}
-            {!deleting && <Button variant="danger" disabled={busy && running} onClick={() => setDeleting(true)}><Trash2 />{t('Elimina')}</Button>}
+            {running && <Button disabled={busy} onClick={() => change.mutate({ path: '/restart' })}><RotateCcw />{t('Riavvia')}</Button>}
+            {running && <Button disabled={busy} aria-expanded={sharing} onClick={() => setSharing(!sharing)}><FileUp />{t('Scambia file')}</Button>}
+            {running && !phone.expires_at && <Button disabled={busy} onClick={() => setConfirming('refresh')}><RefreshCw />{t('Aggiorna i file')}</Button>}
+            <Button variant="danger" disabled={busy && running} onClick={() => setConfirming('delete')}><Trash2 />{t('Elimina')}</Button>
           </div>
-          {deleting && <div className="space-y-2 rounded-lg bg-bad/10 p-3 text-sm"><p>{t('Il telefono virtuale e ciò che contiene andranno persi. Il backup non cambia.')}</p><div className="flex gap-2"><Button variant="danger" disabled={change.isPending} onClick={() => change.mutate({ path: '', method: 'DELETE' })}>{t('Elimina definitivamente')}</Button><Button onClick={() => setDeleting(false)}>{t('Annulla')}</Button></div></div>}
+          {sharing && running && <SharedFiles id={phone.id} />}
+          {confirming === 'refresh' && <div className="space-y-2 rounded-lg bg-raised p-3 text-sm"><p>{t('Copia nel telefono virtuale i file dell’ultimo backup. Quelli con lo stesso percorso vengono sostituiti; applicazioni, account e contatti restano come sono.')}</p><div className="flex gap-2"><Button variant="primary" disabled={busy} onClick={() => { change.mutate({ path: '/refresh' }); setConfirming(null) }}>{t('Aggiorna i file')}</Button><Button onClick={() => setConfirming(null)}>{t('Annulla')}</Button></div></div>}
+          {confirming === 'delete' && <div className="space-y-2 rounded-lg bg-bad/10 p-3 text-sm"><p>{t('Il telefono virtuale e ciò che contiene andranno persi. Il backup non cambia.')}</p><div className="flex gap-2"><Button variant="danger" disabled={change.isPending} onClick={() => change.mutate({ path: '', method: 'DELETE' })}>{t('Elimina definitivamente')}</Button><Button onClick={() => setConfirming(null)}>{t('Annulla')}</Button></div></div>}
           {running && (
             <div className="space-y-2">
               <p className="text-sm font-medium">{t('Snapshot')}</p>
@@ -141,7 +176,7 @@ export default function Virtual({ user }: { user: User }) {
       <Loaded query={listing}>{(data) => <>
         {data.reason && <Card><Empty icon={MonitorSmartphone} title={t(REASONS[data.reason]![0])}><p>{t(REASONS[data.reason]![1])}</p></Empty></Card>}
         {data.available && !data.phones.length && <Card><Empty icon={MonitorSmartphone} title={t('Nessun telefono virtuale')}>{t('Creane uno per rivedere un backup come su un telefono.')}</Empty></Card>}
-        {data.phones.map((phone) => <PhoneCard key={phone.id} phone={phone} />)}
+        {data.phones.map((phone) => <PhoneCard key={phone.id} phone={phone} idleMinutes={data.service?.idle_minutes ?? 0} />)}
       </>}</Loaded>
       <Modal open={creating && canCreate} onClose={() => setCreating(false)} title={t('Nuovo telefono virtuale')}>
         <div className="space-y-4"><BackupPicker selection={selection} /><WithBackup selection={selection}>{(backup) => <Create backup={backup} onDone={() => setCreating(false)} />}</WithBackup></div>

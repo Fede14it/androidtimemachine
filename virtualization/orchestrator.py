@@ -25,7 +25,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from aiohttp import ClientSession, WSMsgType, web
+from aiohttp import ClientSession, StreamReader, WSMsgType, web
 
 log = logging.getLogger("orchestrator")
 HERE = Path(__file__).parent
@@ -43,9 +43,13 @@ IMAGE = f"system-images;android-{API_LEVEL};google_apis;x86_64"
 MAX_RUNNING = int(os.environ.get("ATM_VIRTUAL_MAX_RUNNING", "1"))
 MEMORY_MB = int(os.environ.get("ATM_VIRTUAL_MEMORY_MB", "3072"))
 CORES = int(os.environ.get("ATM_VIRTUAL_CORES", "2"))
+# Minutes without anybody looking before a phone is powered off. Zero never does it.
+IDLE_MINUTES = int(os.environ.get("ATM_VIRTUAL_IDLE_MINUTES", "120"))
 BASE_DISK_MB = 6144
 BOOT_SECONDS = 420
 MAX_SNAPSHOTS = 5
+MAX_FILE_BYTES = 512 * 1024**2
+SHARED = "/sdcard/Download"
 SNAPSHOT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 ACTIVE = ("creating", "starting", "recovering", "running", "stopping")
 
@@ -109,6 +113,8 @@ class Phone:
         self.emulator: asyncio.subprocess.Process | None = None
         self.uplink: asyncio.subprocess.Process | None = None
         self.task: asyncio.Task[None] | None = None
+        self.viewers = 0
+        self.last_used = time.monotonic()
         self.env = {**ENVIRONMENT, "ANDROID_AVD_HOME": str(folder / "avd")}
 
     def update(self, **changes: Any) -> None:
@@ -200,6 +206,7 @@ class Phone:
         )  # fmt: skip
         await self.adb("push", str(DATA / "scrcpy-server"), "/data/local/tmp/scrcpy-server.jar")
         await self.adb("shell", "wm dismiss-keyguard; svc power stayon true")
+        self.last_used = time.monotonic()
 
     async def wait_for(self, probe: Callable[[], Awaitable[str]], expected: str, seconds: float) -> None:
         deadline = time.monotonic() + seconds
@@ -215,8 +222,9 @@ class Phone:
                 raise Problem("Android non si è avviato in tempo.")
             await asyncio.sleep(2)
 
-    async def recover(self, token: str) -> None:
+    async def recover(self, token: str, *options: str) -> None:
         report = self.folder / "report.json"
+        report.unlink(missing_ok=True)
         temporary = self.folder / "tmp"
         temporary.mkdir(exist_ok=True)
         environment = {
@@ -224,7 +232,7 @@ class Phone:
         }  # fmt: skip
         process = await asyncio.create_subprocess_exec(
             sys.executable, str(HERE / "recover.py"), "--server", SERVER, "--backup", self.state["backup"],
-            "--report", str(report), env=environment, stdout=asyncio.subprocess.DEVNULL,
+            "--report", str(report), *options, env=environment, stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.PIPE,
         )  # fmt: skip
         try:
@@ -240,7 +248,8 @@ class Phone:
             shutil.rmtree(temporary, ignore_errors=True)
         if not report.exists():
             raise Problem(f"Il recupero non è partito: {last[:300]}")
-        self.update(report=json.loads(report.read_text()), step=None)
+        self.last_used = time.monotonic()
+        self.update(report={**(self.state["report"] or {}), **json.loads(report.read_text())}, step=None)
 
     async def shut_down(self) -> None:
         if self.emulator and self.emulator.returncode is None:
@@ -290,6 +299,59 @@ class Phone:
         self.update(status="recovering")
         await self.recover(token)
 
+    async def restart(self) -> None:
+        await self.shut_down()
+        await self.boot()
+
+    async def refresh(self, token: str) -> None:
+        """Only files: contacts would be doubled, and applications may have been signed in by hand."""
+        try:
+            await self.recover(token, "--only", "files")
+        except (Problem, RuntimeError, OSError) as error:
+            # The phone is still good: whoever uses it must not lose it because of this.
+            log.warning("phone %s: refresh failed: %s", self.state["id"], error)
+            self.update(error=f"Aggiornamento dei file non riuscito: {error}"[:1000])
+
+    @property
+    def idle(self) -> bool:
+        return (
+            IDLE_MINUTES > 0
+            and self.state["status"] == "running"
+            and not self.state["step"]
+            and not self.viewers
+            and time.monotonic() - self.last_used > IDLE_MINUTES * 60
+        )
+
+    # --- files ---------------------------------------------------------------------------------------
+
+    async def files(self) -> list[dict[str, Any]]:
+        listed = await self.adb(
+            "shell", f'cd {SHARED} && for f in *; do [ -f "$f" ] && stat -c "%s %Y %n" "$f"; done; true'
+        )
+        found = [re.fullmatch(r"(\d+) (\d+) (.+)", line.rstrip("\r")) for line in listed.splitlines()]
+        return [{"name": m[3], "size": int(m[1]), "modified_at": int(m[2])} for m in found if m]
+
+    async def receive(self, name: str, content: StreamReader) -> str:
+        with tempfile.NamedTemporaryFile(dir=self.folder, prefix="upload-") as temporary:
+            size = 0
+            async for part in content.iter_chunked(1024**2):
+                size += len(part)
+                if size > MAX_FILE_BYTES:
+                    raise Problem(f"Il file supera {MAX_FILE_BYTES // 1024**2} MB.")
+                temporary.write(part)
+            temporary.flush()
+            taken = {file["name"] for file in await self.files()}
+            stem, suffix = Path(name).stem, Path(name).suffix
+            free = next(
+                n for i in range(10_000) if (n := f"{stem} ({i}){suffix}" if i else name) not in taken
+            )
+            await self.adb("push", temporary.name, f"{SHARED}/{free}", timeout=600)
+        await self.adb(
+            "shell", "content call --uri content://media --method scan_volume --arg external_primary"
+        )
+        self.last_used = time.monotonic()
+        return free
+
     async def interrupt(self) -> None:
         if self.task and not self.task.done():
             self.task.cancel()
@@ -321,11 +383,13 @@ def _between(message: dict[str, Any], field: str, low: int, high: int) -> int:
 
 
 def control_message(message: dict[str, Any]) -> bytes:
-    """Only touches, keys and text go through: the rest of scrcpy's protocol is not offered to browsers."""
+    """Only touches, keys, text and rotation go through: the rest of scrcpy's protocol is not offered to browsers."""
     kind = message.get("type")
     if kind == "key":
         action, code = _between(message, "action", 0, 1), _between(message, "code", 1, 400)
         return struct.pack(">BBIII", 0, action, code, 0, _between(message, "meta", 0, 0x7FFFFFFF))
+    if kind == "rotate":
+        return b"\x0b"
     if kind == "text":
         text = str(message["text"]).encode()
         if not 0 < len(text) <= 300:
@@ -428,6 +492,13 @@ def find(request: web.Request) -> Phone:
     return phone
 
 
+def ready(request: web.Request) -> Phone:
+    phone = find(request)
+    if phone.state["status"] != "running" or phone.state["step"]:
+        raise Problem("Il telefono virtuale deve essere acceso e libero.")
+    return phone
+
+
 def make_room() -> None:
     if sum(phone.active for phone in PHONES.values()) >= MAX_RUNNING:
         raise Problem(f"Sono già accesi {MAX_RUNNING} telefoni virtuali: spegnine uno.")
@@ -438,6 +509,7 @@ async def status(_: web.Request) -> web.Response:
     free = shutil.disk_usage(DATA).free
     return web.json_response({
         "free_disk_bytes": free, "max_running": MAX_RUNNING, "android_api": int(API_LEVEL),
+        "idle_minutes": IDLE_MINUTES,
         "phones": [phone.state for phone in PHONES.values()],
     })  # fmt: skip
 
@@ -487,6 +559,61 @@ async def stop(request: web.Request) -> web.Response:
     return web.json_response(phone.state)
 
 
+@routes.post("/phones/{id}/restart")
+async def restart(request: web.Request) -> web.Response:
+    phone = ready(request)
+    phone.begin("starting", phone.restart, "running")
+    return web.json_response(phone.state)
+
+
+@routes.post("/phones/{id}/refresh")
+async def refresh(request: web.Request) -> web.Response:
+    phone, body = ready(request), await request.json()
+    # The archive and the extracted files are on this machine's disk at the same time.
+    if shutil.disk_usage(DATA).free < int(body["files_bytes"]) * 3:
+        raise Problem(
+            "Spazio insufficiente sulla macchina dei telefoni virtuali per i file di questo backup."
+        )
+    phone.update(backup=str(uuid.UUID(body["backup"])))
+    phone.begin("recovering", lambda: phone.refresh(body["token"]), "running")
+    return web.json_response(phone.state)
+
+
+@routes.get("/phones/{id}/files")
+async def list_files(request: web.Request) -> web.Response:
+    return web.json_response(await ready(request).files())
+
+
+def file_name(request: web.Request) -> str:
+    name = request.match_info["name"]
+    if name in (".", "..") or "/" in name or not name.isprintable() or len(name.encode()) > 200:
+        raise Problem("Nome del file non valido.")
+    return name
+
+
+@routes.put("/phones/{id}/files/{name}")
+async def upload(request: web.Request) -> web.Response:
+    phone, name = ready(request), file_name(request)
+    return web.json_response({"name": await phone.receive(name, request.content)}, status=201)
+
+
+@routes.get("/phones/{id}/files/{name}")
+async def download(request: web.Request) -> web.StreamResponse:
+    phone, name = ready(request), file_name(request)
+    if name not in {file["name"] for file in await phone.files()}:
+        raise web.HTTPNotFound
+    with tempfile.TemporaryDirectory(dir=phone.folder, prefix="download-") as folder:
+        path = Path(folder) / "file"
+        await phone.adb("pull", f"{SHARED}/{name}", str(path), timeout=600)
+        answer = web.StreamResponse(headers={"Content-Length": str(path.stat().st_size)})
+        await answer.prepare(request)
+        with path.open("rb") as content:
+            while part := content.read(1024**2):
+                await answer.write(part)
+    phone.last_used = time.monotonic()
+    return answer
+
+
 @routes.delete("/phones/{id}")
 async def delete(request: web.Request) -> web.Response:
     phone = find(request)
@@ -524,10 +651,14 @@ async def screen(request: web.Request) -> web.StreamResponse:
         raise Problem("Il telefono virtuale non è acceso.")
     socket = web.WebSocketResponse(heartbeat=20, max_msg_size=4096)
     await socket.prepare(request)
+    phone.viewers += 1
     try:
         await show(phone, socket)
     except (Problem, RuntimeError, OSError, asyncio.IncompleteReadError, TimeoutError) as error:
         log.warning("screen of %s: %s", phone.state["id"], error)
+    finally:
+        phone.viewers -= 1
+        phone.last_used = time.monotonic()
     await socket.close()
     return socket
 
@@ -603,6 +734,9 @@ async def watch() -> None:
                 ):
                     await phone.kill()
                     phone.update(status="stopped")
+                elif phone.idle:
+                    log.info("phone %s is idle", phone_id)
+                    phone.begin("stopping", phone.shut_down, "stopped")
             except Exception:
                 log.exception("phone %s", phone_id)
         await asyncio.sleep(10)
