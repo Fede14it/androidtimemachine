@@ -1,7 +1,7 @@
 # API
 
-Il server pubblica lo schema OpenAPI completo su `/api/docs` e `/api/openapi.json`, se `ATM_DOCS_ENABLED=true`. Qui
-c'è ciò che lo schema non spiega.
+Lo schema OpenAPI completo è in `/api/openapi.json` e si consulta alla pagina `/api-docs.html`, se
+`ATM_DOCS_ENABLED=true`. Qui c'è ciò che lo schema non spiega.
 
 ## Dashboard: `/api/v1`
 
