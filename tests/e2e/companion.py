@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""The real companion, on a real Android, with a real server: the acceptance scenarios that need a phone.
+
+Expects a server at --server, a running emulator and the two APKs. See .github/workflows/ci.yml.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import random
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).parents[2] / "virtualization"))
+from recover import Phone, Server  # noqa: E402
+
+PACKAGE = "org.androidtimemachine.companion"
+PERMISSIONS = (
+    "READ_CONTACTS",
+    "READ_CALENDAR",
+    "WRITE_CALENDAR",
+    "READ_SMS",
+    "READ_CALL_LOG",
+    "POST_NOTIFICATIONS",
+    "ACCESS_MEDIA_LOCATION",
+)
+CATEGORIES = [
+    "dcim", "pictures", "screenshots", "movies", "music", "documents", "download", "recordings", "whatsapp",
+    "telegram", "contacts", "calendar", "messages", "call_log", "app_inventory", "apks",
+]  # fmt: skip
+
+
+class Interrupted(Exception):
+    pass
+
+
+def step(text: str) -> None:
+    print(f"✓ {text}", flush=True)
+
+
+def instrument(phone: Phone, test: str, tolerate: str = "", **arguments: str) -> None:
+    extras = [part for key, value in {"server": "-", **arguments}.items() for part in ("-e", key, value)]
+    output = phone.shell(
+        "am", "instrument", "-w", "-e", "class", f"{PACKAGE}.ServerFlowTest#{test}", *extras,
+        f"{PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner",
+    )  # fmt: skip
+    if "OK (1 test)" not in output:
+        if tolerate:
+            raise Interrupted
+        log = phone.adb("logcat", "-d", "-t", "400", check=False)
+        raise SystemExit(f"{test} failed:\n{output}\n--- logcat ---\n{log}")
+
+
+def published(server: Server, backup: str) -> dict[str, Any]:
+    for _ in range(120):
+        state = server.json(f"/backups/{backup}")
+        if state["status"] in ("published", "failed"):
+            assert state["status"] == "published", state
+            return state
+        time.sleep(1)
+    raise SystemExit("The server did not finish the backup in time")
+
+
+def run_backup(server: Server, phone: Phone, device: str) -> dict[str, Any]:
+    instrument(phone, "backup")
+    return published(server, server.json(f"/backups?device_id={device}")[0]["id"])
+
+
+def sha_on_phone(phone: Phone, path: str) -> str:
+    return phone.shell("sha256sum", path).split()[0]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--server", default="http://127.0.0.1:8080")
+    parser.add_argument("--server-from-phone", default="http://10.0.2.2:8080")
+    parser.add_argument("--user", default="admin")
+    parser.add_argument("--serial", default="emulator-5554")
+    parser.add_argument("--app", type=Path, required=True)
+    parser.add_argument("--tests", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True, help="where to write the id of the last backup")
+    options = parser.parse_args()
+    server = Server(options.server, options.user, os.environ["ATM_PASSWORD"])
+    phone = Phone(options.serial)
+
+    phone.adb("install", "-r", str(options.app))
+    phone.adb("install", "-r", str(options.tests))
+    for permission in PERMISSIONS:
+        phone.shell(
+            "pm", "grant", PACKAGE, f"android.permission.{permission}", check=permission != "WRITE_CALENDAR"
+        )
+    phone.shell("appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
+    phone.shell("cmd", "deviceidle", "whitelist", f"+{PACKAGE}")
+    step("app installata")
+
+    photos = {f"DCIM/Camera/foto {i}.jpg": random.Random(i).randbytes(700_000 + i) for i in range(12)}  # noqa: S311
+    large = random.Random(99).randbytes(20_000_000)  # noqa: S311
+    with tempfile.TemporaryDirectory() as temporary:
+        for path, content in {
+            **photos,
+            "Movies/lungo.mp4": large,
+            "Documents/nota è.txt": b"prima versione",
+        }.items():
+            file = Path(temporary) / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(content)
+        for folder in Path(temporary).iterdir():
+            phone.adb("push", str(folder), "/sdcard/")
+    phone.adb("emu", "sms", "send", "3331234567", "Ciao dal test")
+    phone.adb("emu", "gsm", "call", "3337654321")
+    time.sleep(3)
+    phone.adb("emu", "gsm", "cancel", "3337654321")
+    contacts = "content://com.android.contacts"
+    phone.shell(
+        "content",
+        "insert",
+        "--uri",
+        f"{contacts}/raw_contacts",
+        "--bind",
+        "account_type:s:",
+        "--bind",
+        "account_name:s:",
+    )
+    raw_id = re.findall(
+        r"_id=(\d+)",
+        phone.shell("content", "query", "--uri", f"{contacts}/raw_contacts", "--projection", "_id"),
+    )[-1]
+    for mimetype, value in (("name", "Anna Bianchi"), ("phone_v2", "3331234567")):
+        phone.shell(
+            "content", "insert", "--uri", f"{contacts}/data", "--bind", f"raw_contact_id:i:{raw_id}",
+            "--bind", f"mimetype:s:vnd.android.cursor.item/{mimetype}", "--bind", f"data1:s:{value}",
+        )  # fmt: skip
+    instrument(phone, "addCalendarEvent")
+    step("dati creati sul telefono")
+
+    # Scenario 1: registration.
+    token = server.json("/devices/enrollments", {})["token"]
+    instrument(phone, "pair", server=options.server_from_phone, token=token)
+    device = server.json("/devices")[0]
+    server.json(f"/devices/{device['id']}/approve", {})
+    policy = {
+        **server.json(f"/devices/{device['id']}")["policy"],
+        "categories": CATEGORIES,
+        "min_battery_percent": 0,
+    }
+    server.patch(f"/devices/{device['id']}", {"policy": policy})
+    step("telefono registrato e approvato")
+
+    # Scenario 2: first backup.
+    first = run_backup(server, phone, device["id"])
+    assert not first["client_errors"], first["client_errors"]
+    skipped = [category for category in first["categories"] if not category["included"]]
+    assert not skipped, skipped
+    names = {contact["name"] for contact in server.json(f"/backups/{first['id']}/contacts")["items"]}
+    assert "Anna Bianchi" in names, names
+    threads = server.json(f"/backups/{first['id']}/messages/threads")["items"]
+    assert any("Ciao dal test" in thread["snippet"] for thread in threads), threads
+    calls = server.json(f"/backups/{first['id']}/calls")["items"]
+    assert any(call["number"] == "3337654321" for call in calls), calls
+    apps = {app["package"]: app for app in server.json(f"/backups/{first['id']}/apps")["items"]}
+    assert apps[PACKAGE]["apk_available"], apps[PACKAGE]
+    step(f"primo backup: {first['file_count']} file, contatti, messaggi, chiamate, calendario e app")
+
+    # Scenarios 3, 4 and 5: only changes travel, and old states stay.
+    phone.shell("sh", "-c", "echo seconda versione > '/sdcard/Documents/nota è.txt'")
+    phone.shell("rm", "/sdcard/DCIM/Camera/foto 0.jpg")
+    second = run_backup(server, phone, device["id"])
+    assert second["uploaded_bytes"] < 2_000_000, second
+    listing = server.json(f"/backups/{second['id']}/files?path=storage/DCIM/Camera")
+    assert listing["total_files"] == 11, listing["total_files"]
+    step(f"secondo backup: inviati {second['uploaded_bytes']} byte su {second['logical_bytes']}")
+
+    # Scenarios 6 and 7: restore on the phone, without touching what is there.
+    for path in ("DCIM/Camera/foto 1.jpg", "Movies/lungo.mp4"):
+        phone.shell("rm", f"/sdcard/{path}")
+    restore = server.json(
+        "/restores",
+        {
+            "backup_id": first["id"], "target_device_id": device["id"], "conflict_policy": "rename",
+            "paths": ["storage/DCIM", "storage/Movies", "storage/Documents", "data/contacts"],
+        },
+    )  # fmt: skip
+    instrument(phone, "restore")
+    for name in ("foto 0.jpg", "foto 1.jpg"):
+        assert (
+            sha_on_phone(phone, f"/sdcard/DCIM/Camera/{name}")
+            == hashlib.sha256(photos[f"DCIM/Camera/{name}"]).hexdigest()
+        )
+    assert sha_on_phone(phone, "/sdcard/Movies/lungo.mp4") == hashlib.sha256(large).hexdigest()
+    assert phone.shell("cat", "/sdcard/Documents/nota è.txt").strip() == "seconda versione"
+    assert phone.shell("cat", "/sdcard/Documents/nota è (ripristinato).txt").strip() == "prima versione"
+    report = next(item for item in server.json("/restores") if item["id"] == restore["id"])
+    assert report["report"]["failed"] == [], report
+    step(f"ripristino sul telefono: {json.dumps(report['report'])}")
+
+    # Scenario 8: a network that fails during the upload.
+    with tempfile.NamedTemporaryFile(suffix=".bin") as file:
+        file.write(random.Random(7).randbytes(60_000_000))  # noqa: S311
+        file.flush()
+        phone.adb("push", file.name, "/sdcard/Download/grande.bin")
+        expected = hashlib.sha256(Path(file.name).read_bytes()).hexdigest()
+    # Slow enough for the network to disappear halfway.
+    server.patch(f"/devices/{device['id']}", {"policy": {**policy, "max_upload_kbps": 32_000}})
+    cut = "sleep 8; svc wifi disable; svc data disable; sleep 8; svc data enable; svc wifi enable"
+    phone.shell("sh", "-c", f"({cut}) >/dev/null 2>&1 &")
+    try:
+        instrument(phone, "backup", tolerate="yes")
+        raise SystemExit(
+            "The network was cut, and yet the backup was not interrupted: the test proves nothing"
+        )
+    except Interrupted:
+        pass
+    server.patch(f"/devices/{device['id']}", {"policy": policy})
+    time.sleep(15)
+    third = run_backup(server, phone, device["id"])
+    found = server.json(f"/backups/{third['id']}/search?q=grande.bin")
+    assert found[0]["sha256"] == expected, found
+    assert third["uploaded_bytes"] < 60_000_000, "The upload was not resumed"
+    step(f"rete interrotta durante l'invio: ripreso, solo {third['uploaded_bytes']} byte ancora da inviare")
+
+    options.output.write_text(third["id"])
+
+
+if __name__ == "__main__":
+    main()
