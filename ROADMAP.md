@@ -29,7 +29,8 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | Galleria, contatti, SMS, chiamate, inventario delle app, chat WhatsApp esportate | Fatto |
 | Confronto tra backup | Fatto |
 | Notifiche nella dashboard | Fatto |
-| Notifiche via Telegram, e-mail e webhook (Home Assistant, n8n) | Scritto, mai provato con servizi reali |
+| Notifiche via webhook (Home Assistant, n8n) ed e-mail | Fatto con server locali di prova |
+| Notifiche via Telegram | Scritto, da provare con un bot |
 | Reinstallazione degli APK sul telefono con conferma di Android | Da fare: oggi gli APK tornano come file |
 | Importazione degli SMS sul telefono | Da fare: l'app dovrebbe diventare quella predefinita |
 | Confronto dei contatti tra versioni | Da fare |
@@ -50,7 +51,7 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | --- | --- |
 | Copia esterna e ricostruzione del server | Fatto con una cartella; scritto per rclone |
 | OIDC | Fatto con un provider simulato; da provare con Authentik |
-| Metriche Prometheus | Scritto |
+| Metriche Prometheus | Fatto |
 | Snapshot ZFS dall'interfaccia, tramite l'API di TrueNAS | Da fare: per ora si configurano in TrueNAS |
 | APK firmato e aggiornamenti dell'app | Da fare: serve la chiave del proprietario |
 | Traduzione inglese completa | Da fare: la struttura c'è |
