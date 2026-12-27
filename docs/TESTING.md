@@ -18,7 +18,7 @@ telefono Android 15 virtuale, contro il server avviato con Docker Compose.
 | 7 | Ripresa di un invio interrotto | Superato | Superato: rete tolta durante l'invio |
 | 8 | Rilevamento di un backup corrotto | Superato: un repository danneggiato di proposito | Non riguarda l'app |
 | 9 | Ripristino su un secondo dispositivo | Superato | Ripristino sullo stesso telefono superato; su un secondo telefono non provato |
-| 10 | Android virtuale con dati recuperati | | In corso |
+| 10 | Android virtuale con dati recuperati | | Superato da riga di comando: 17 file identici, contatti, messaggi, chiamate e 4 app reinstallate senza dati |
 | 11 | Consultazione senza il telefono | Superato, anche nel browser | Non riguarda l'app |
 | 12 | Ricostruzione del server da una copia | Superato a mano: 4 backup e 130 file con hash identici | Non riguarda l'app |
 
