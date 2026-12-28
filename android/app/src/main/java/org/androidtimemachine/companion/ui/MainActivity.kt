@@ -2,6 +2,7 @@ package org.androidtimemachine.companion.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -414,14 +415,22 @@ private fun Unpair(onConfirm: () -> Unit) {
 
 // --- permissions -------------------------------------------------------------------------------------
 
-private class PermissionRow(val label: Int, val granted: Boolean, val request: () -> Unit)
+private class PermissionRow(
+    val label: Int, val granted: Boolean, val needed: Boolean = true, val blocked: Boolean = false, val request: () -> Unit,
+)
 
 @SuppressLint("InlinedApi")
 @Composable
 private fun Permissions(policy: Policy, visits: Int) {
     val context = LocalContext.current
     var answers by remember { mutableIntStateOf(0) }
-    val dialog = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers++ }
+    // After some refusals Android stops asking: from then on only its settings can grant these.
+    var blocked by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val dialog = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answer ->
+        val refused = answer.filterValues { !it }.keys
+        blocked = blocked - answer.keys + refused.filter { (context as? Activity)?.shouldShowRequestPermissionRationale(it) == false }
+        answers++
+    }
     val rows = remember(policy, visits, answers) {
         buildList {
             add(PermissionRow(R.string.permission_all_files, context.hasAllFilesAccess()) {
@@ -431,16 +440,20 @@ private fun Permissions(policy: Policy, visits: Int) {
             add(PermissionRow(R.string.permission_battery, context.isBatteryUnrestricted()) {
                 context.open(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
             })
-            fun runtime(label: Int, permissions: List<String>) =
-                add(PermissionRow(label, context.isGranted(permissions)) { dialog.launch(permissions.toTypedArray()) })
+            fun runtime(label: Int, permissions: List<String>, needed: Boolean = true) {
+                val settings = permissions.any { it in blocked }
+                add(PermissionRow(label, context.isGranted(permissions), needed, settings) {
+                    if (settings) context.open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) else dialog.launch(permissions.toTypedArray())
+                })
+            }
             if (Build.VERSION.SDK_INT >= 33) runtime(R.string.permission_notifications, listOf(Manifest.permission.POST_NOTIFICATIONS))
-            // Only what the chosen contents need.
+            // Also those that the chosen contents do not need, so that they can be granted beforehand.
             mapOf(
                 Category.CONTACTS to R.string.permission_contacts,
                 Category.CALENDAR to R.string.permission_calendar,
                 Category.MESSAGES to R.string.permission_sms,
                 Category.CALL_LOG to R.string.permission_call_log,
-            ).forEach { (category, label) -> if (category.key in policy.categories) runtime(label, category.permissions) }
+            ).forEach { (category, label) -> runtime(label, category.permissions, category.key in policy.categories) }
             if (policy.allowedSsids.isNotEmpty()) {
                 // Android wants the foreground permission first, and the background one on its own.
                 val fine = listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -454,16 +467,18 @@ private fun Permissions(policy: Policy, visits: Int) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(row.label))
                     if (row.label == R.string.permission_battery) Hint(stringResource(R.string.permission_battery_help))
+                    if (!row.needed) Hint(stringResource(R.string.permission_not_needed))
+                    if (row.blocked && !row.granted) Hint(stringResource(R.string.permission_blocked))
                 }
                 if (row.granted) Hint(stringResource(R.string.granted))
-                else OutlinedButton(onClick = row.request) { Text(stringResource(R.string.grant)) }
+                else OutlinedButton(onClick = row.request) { Text(stringResource(if (row.blocked) R.string.permission_settings else R.string.grant)) }
             }
         }
         val restricted = listOf(R.string.permission_sms, R.string.permission_call_log)
-        if (rows.any { it.label in restricted && !it.granted }) {
+        if (rows.any { it.label in restricted && !it.granted && (it.needed || it.blocked) }) {
             Hint(stringResource(R.string.permission_restricted_help))
-            TextButton(onClick = { context.open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }) { Text(stringResource(R.string.app_info)) }
         }
+        TextButton(onClick = { context.open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }) { Text(stringResource(R.string.app_info)) }
     }
 }
 

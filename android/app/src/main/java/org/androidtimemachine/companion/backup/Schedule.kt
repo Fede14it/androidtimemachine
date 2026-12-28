@@ -1,6 +1,7 @@
 package org.androidtimemachine.companion.backup
 
 import android.content.Context
+import android.os.Build
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -30,8 +31,13 @@ object Schedule {
     const val PERIODIC = "backup-periodic"
     private const val SYNC = "sync"
 
-    /** Replaces an attempt that is waiting for its next retry; the app offers this only when nothing runs. */
-    fun runNow(context: Context, wifiOnly: Boolean = false): Operation {
+    /**
+     * Returns null where Android runs it as a [BackupJobService], which may run for longer.
+     *
+     * Replaces an attempt that is waiting for its next retry; the app offers this only when nothing runs.
+     */
+    fun runNow(context: Context, wifiOnly: Boolean = false): Operation? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && BackupJobService.start(context, wifiOnly)) return null
         // The choice made in the dashboard holds here too: a first backup would use up a mobile data plan.
         val network = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         val request = OneTimeWorkRequestBuilder<BackupWorker>()
@@ -67,9 +73,15 @@ object Schedule {
         manager.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
+    /** Stops the backup asked for by the person. */
+    fun cancelNow(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) BackupJobService.cancel(context)
+        WorkManager.getInstance(context).cancelUniqueWork(MANUAL)
+    }
+
     fun cancelAll(context: Context) {
+        cancelNow(context)
         WorkManager.getInstance(context).run {
-            cancelUniqueWork(MANUAL)
             cancelUniqueWork(PERIODIC)
             cancelUniqueWork(SYNC)
         }

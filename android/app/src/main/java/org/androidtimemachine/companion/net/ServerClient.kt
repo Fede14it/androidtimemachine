@@ -1,5 +1,6 @@
 package org.androidtimemachine.companion.net
 
+import android.os.SystemClock
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -83,8 +84,11 @@ class ServerClient(private val preferences: Preferences) {
         .build()
     private val refreshing = Mutex()
 
+    /** [renewAt] is on the clock of [SystemClock.elapsedRealtime], which nobody can change. */
+    private class Access(val token: String, val renewAt: Long)
+
     @Volatile
-    private var accessToken: String? = null
+    private var access: Access? = null
 
     @Volatile
     private var cached: Pair<String, CompanionApi>? = null
@@ -105,18 +109,23 @@ class ServerClient(private val preferences: Preferences) {
     suspend fun enroll(url: String, request: EnrollRequest) {
         val tokens = api(url).enroll(request)
         preferences.pair(url, tokens.refreshToken)
-        accessToken = tokens.accessToken
+        access = accessFrom(tokens)
     }
 
     fun forget() {
-        accessToken = null
+        access = null
         preferences.unpair()
     }
 
-    /** Run an authenticated request, refreshing the access token once if the server refuses it. */
+    /**
+     * Run an authenticated request with an access token that is not about to expire.
+     *
+     * Waiting for the server to refuse it is not enough: the answer comes before the end of a large chunk, and
+     * the connection closed halfway looks like a network failure. It is still renewed once if refused.
+     */
     suspend fun <T> call(request: suspend CompanionApi.(auth: String) -> T): T {
         val api = api(preferences.serverUrl ?: throw NotAuthorizedException())
-        val token = accessToken ?: refresh(api, null)
+        val token = access?.takeIf { SystemClock.elapsedRealtime() < it.renewAt }?.token ?: refresh(api, access?.token)
         return try {
             api.request("Bearer $token")
         } catch (error: HttpException) {
@@ -127,7 +136,7 @@ class ServerClient(private val preferences: Preferences) {
 
     private suspend fun refresh(api: CompanionApi, rejected: String?): String = refreshing.withLock {
         // Another coroutine may have refreshed it while this one was waiting.
-        accessToken?.takeIf { it != rejected }?.let { return it }
+        access?.takeIf { it.token != rejected }?.let { return it.token }
         val refreshToken = preferences.refreshToken ?: throw NotAuthorizedException()
         val tokens = try {
             api.refresh(RefreshRequest(refreshToken))
@@ -135,8 +144,13 @@ class ServerClient(private val preferences: Preferences) {
             throw if (error.code() == 401) NotAuthorizedException() else error
         }
         preferences.refreshToken = tokens.refreshToken
-        accessToken = tokens.accessToken
+        access = accessFrom(tokens)
         tokens.accessToken
+    }
+
+    private fun accessFrom(tokens: Tokens): Access {
+        val margin = minOf(60, tokens.expiresInSeconds / 4)
+        return Access(tokens.accessToken, SystemClock.elapsedRealtime() + (tokens.expiresInSeconds - margin) * 1000)
     }
 
     companion object {

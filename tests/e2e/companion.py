@@ -72,6 +72,16 @@ def run_backup(server: Server, phone: Phone, device: str) -> dict[str, Any]:
     return published(server, server.json(f"/backups?device_id={device}")[0]["id"])
 
 
+def resumed_backup(server: Server, device: str, previous: str) -> dict[str, Any]:
+    """Android starts a transfer again by itself when the network is back. Asking too would make two backups."""
+    for _ in range(300):
+        latest = server.json(f"/backups?device_id={device}&limit=1")[0]
+        if latest["id"] != previous and latest["status"] == "published" and not latest["partial"]:
+            return latest
+        time.sleep(1)
+    raise SystemExit("The phone did not resume the backup by itself")
+
+
 def cut_network_during_upload(server: Server, phone: Phone, device: str, previous: str) -> None:
     for _ in range(300):
         latest = server.json(f"/backups?device_id={device}&limit=1")[0]
@@ -455,8 +465,11 @@ def main() -> None:
         cutter.join()
         phone.shell("cmd", "connectivity", "airplane-mode", "disable")
     server.patch(f"/devices/{device['id']}", {"policy": policy})
-    time.sleep(15)
-    third = run_backup(server, phone, device["id"])
+    if int(phone.shell("getprop", "ro.build.version.sdk")) >= 34:
+        third = resumed_backup(server, device["id"], second["id"])
+    else:
+        time.sleep(15)
+        third = run_backup(server, phone, device["id"])
     found = server.json(f"/backups/{third['id']}/search?q=grande.bin")
     assert found[0]["sha256"] == expected, found
     assert third["uploaded_bytes"] < 60_000_000, "The upload was not resumed"

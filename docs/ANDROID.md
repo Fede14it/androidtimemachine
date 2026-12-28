@@ -18,7 +18,9 @@ approva il telefono nella stessa pagina. Se la fotocamera non è disponibile, in
 
 ## Permessi
 
-L'app chiede solo ciò che serve ai contenuti scelti nella pagina **Pianificazioni** della dashboard.
+L'app elenca tutti i permessi e segnala quelli che non servono ai contenuti scelti nella pagina **Pianificazioni** della
+dashboard. Ognuno si può concedere in qualsiasi momento. Se dopo un rifiuto Android non mostra più la richiesta, il
+pulsante apre le impostazioni dell'app; da lì si possono anche togliere i permessi già concessi.
 
 | Permesso | Perché |
 | --- | --- |
@@ -32,6 +34,8 @@ L'app chiede solo ciò che serve ai contenuti scelti nella pagina **Pianificazio
 
 Per SMS e chiamate Android può non mostrare la richiesta. In quel caso: **Impostazioni → Applicazioni → Android
 Time Machine → ⋮ → Consenti impostazioni con restrizioni**, poi riprova.
+
+Nella pagina **Dispositivi** i permessi che i contenuti scelti non richiedono sono indicati con **Non serve**.
 
 Un permesso mancante non blocca il backup: la categoria viene esclusa e la dashboard ne mostra il motivo.
 
@@ -52,8 +56,11 @@ se manca da troppo tempo.
   poi l'app continua. Ogni tappa è già consultabile e compare come «Tappa intermedia».
 - Il tempo dipende soprattutto dal Wi-Fi: 100 GB richiedono circa 45 minuti a 40 MB/s e un'ora e mezza a 20 MB/s, più
   la lettura dei file e l'archiviazione. Migliaia di file piccoli sono più lenti di pochi file grandi.
-- Da Android 15 un'app può trasferire in background per 6 ore al giorno. Dopo, il lavoro continua a intervalli brevi e più
-  lenti; riaprire l'app azzera il conteggio.
+- Per il primo backup premi **Esegui backup ora** con il Wi-Fi attivo: da Android 14 è un trasferimento chiesto da te, che
+  continua a schermo spento e può durare fino a 12 ore di seguito. Se non bastano, Android lo riprende più tardi.
+- I backup automatici restano nel limite di 6 ore al giorno di Android 15. Se serve di più, proseguono a intervalli brevi.
+- «Interrompi» nell'elenco delle app attive di Android chiude l'app e annulla il backup in corso: riprende da dov'era con
+  **Esegui backup ora**.
 - Un'interruzione non fa perdere ciò che è arrivato. Anche il backup avviato a mano rispetta la scelta «solo Wi-Fi».
 - Tieni il telefono in carica e togli all'app le limitazioni della batteria: One UI può sospendere le app poco usate.
 

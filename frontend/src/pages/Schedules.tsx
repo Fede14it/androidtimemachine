@@ -7,12 +7,46 @@ import { api, type Device, type Policy, type Retention, type User } from '@/lib/
 import { CATEGORIES } from '@/lib/labels'
 import { DevicePicker, useSelection } from '@/lib/selection'
 
-const RETENTION: [keyof Retention, string][] = [
-  ['keep_all_hours', 'Tutti, nelle ultime ore'], ['hourly', 'Orari'], ['daily', 'Giornalieri'], ['weekly', 'Settimanali'], ['monthly', 'Mensili'], ['yearly', 'Annuali'],
+// Rule, unit for one, unit for many.
+const PERIODS: [Exclude<keyof Retention, 'keep_all_hours'>, string, string, string][] = [
+  ['hourly', 'Uno all’ora, per', 'ora', 'ore'],
+  ['daily', 'Uno al giorno, per', 'giorno', 'giorni'],
+  ['weekly', 'Uno alla settimana, per', 'settimana', 'settimane'],
+  ['monthly', 'Uno al mese, per', 'mese', 'mesi'],
+  ['yearly', 'Uno all’anno, per', 'anno', 'anni'],
 ]
 const lines = (value: string) => value.split('\n').map((v) => v.trim()).filter(Boolean)
 const words = (value: string) => value.split(/[\s,]+/).map((v) => v.replace(/^\./, '')).filter(Boolean)
 const area = 'min-h-20 w-full rounded-lg border border-line bg-raised px-3 py-2 text-sm'
+
+function KeepRow({ label, unit, value, max, onChange }: { label: string; unit: string; value: number; max: number; onChange: (value: number) => void }) {
+  return (
+    <label className="grid grid-cols-[1fr_5rem_5rem] items-center gap-3 text-sm">
+      <span className="font-medium">{label}</span>
+      <Input type="number" min={0} max={max} required value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <span className="text-muted">{unit}</span>
+    </label>
+  )
+}
+
+function RetentionCard({ value, onChange }: { value: Retention; onChange: (value: Retention) => void }) {
+  const { t } = useTranslation()
+  return (
+    <Card className="space-y-4 self-start"><CardTitle>{t('Quanti backup conservare')}</CardTitle>
+      <p className="text-sm text-muted">{t('Dopo ogni backup il server elimina quelli che non servono più. Un backup resta se almeno una di queste regole lo conserva.')}</p>
+      <KeepRow label={t('Tutti i backup delle ultime')} unit={t(value.keep_all_hours === 1 ? 'ora' : 'ore')} max={8760} value={value.keep_all_hours} onChange={(hours) => onChange({ ...value, keep_all_hours: hours })} />
+      <div className="space-y-2.5 border-t border-line pt-4">
+        <p className="text-sm text-muted">{t('Andando più indietro nel tempo, ne basta uno per periodo, il più recente:')}</p>
+        {PERIODS.map(([key, label, one, many]) => <KeepRow key={key} label={t(label)} unit={t(value[key] === 1 ? one : many)} max={key === 'yearly' ? 100 : 1000} value={value[key]} onChange={(count) => onChange({ ...value, [key]: count })} />)}
+      </div>
+      <ul className="list-disc space-y-1 border-t border-line pt-4 pl-4 text-xs text-muted">
+        <li>{t('I periodi senza backup non contano: se il telefono fa un backup al giorno, «uno all’ora, per 24 ore» conserva gli ultimi 24 backup, cioè 24 giorni.')}</li>
+        <li>{t('Con 0 una regola è spenta. Se le cinque regole da «uno all’ora» a «uno all’anno» sono tutte a 0, non viene eliminato nulla.')}</li>
+        <li>{t('Il backup più recente e quelli protetti non vengono mai eliminati.')}</li>
+      </ul>
+    </Card>
+  )
+}
 
 function Editor({ device, disabled }: { device: Device; disabled: boolean }) {
   const { t } = useTranslation()
@@ -56,8 +90,7 @@ function Editor({ device, disabled }: { device: Device; disabled: boolean }) {
         <Card><CardTitle>{t('Contenuti')}</CardTitle><div className="space-y-2.5">{Object.entries(CATEGORIES).map(([key, { label, recovery }]) => (
           <div key={key}><Checkbox label={t(label)} checked={policy.categories.includes(key)} onChange={(e) => set('categories', e.target.checked ? [...policy.categories, key] : policy.categories.filter((c) => c !== key))} /><p className="pl-6 text-xs text-muted">{t('Recupero')}: {t(recovery)}</p></div>
         ))}</div></Card>
-        <Card className="self-start"><CardTitle>{t('Quanti backup conservare')}</CardTitle><div className="grid grid-cols-2 gap-4">{RETENTION.map(([key, label]) => <Field key={key} label={t(label)}><Input type="number" min={0} required value={retention[key]} onChange={(e) => setRetention({ ...retention, [key]: Number(e.target.value) })} /></Field>)}</div>
-          <p className="mt-4 text-xs text-muted">{t('Il backup più recente e quelli protetti non vengono mai eliminati. Con tutti i valori a zero si conserva tutto.')}</p></Card>
+        <RetentionCard value={retention} onChange={setRetention} />
       </div>
       <ErrorText error={save.error} />
       <div className="flex items-center gap-3"><Button type="submit" variant="primary" disabled={save.isPending || disabled}>{t('Salva')}</Button>{save.isSuccess && <span className="text-sm text-good">{t('Salvato: il telefono applicherà le modifiche al prossimo contatto.')}</span>}</div>

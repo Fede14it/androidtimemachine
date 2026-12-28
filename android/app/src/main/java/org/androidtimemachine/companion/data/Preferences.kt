@@ -58,6 +58,11 @@ class Preferences(context: Context) {
         get() = store.getBoolean(WIRELESS_USED, false)
         set(value) = store.edit { putBoolean(WIRELESS_USED, value) }
 
+    /** Attempts in a row of the backup asked for by the person that did not finish. */
+    var failedAttempts: Int
+        get() = store.getInt(FAILED_ATTEMPTS, 0)
+        set(value) = store.edit { putInt(FAILED_ATTEMPTS, value) }
+
     fun pair(serverUrl: String, refreshToken: String) {
         store.edit(commit = true) { putString(SERVER, serverUrl) }
         this.refreshToken = refreshToken
@@ -104,6 +109,7 @@ class Preferences(context: Context) {
         const val ADB_KEY = "adb_key"
         const val ADB_PAIRED = "adb_paired"
         const val WIRELESS_USED = "wireless_used"
+        const val FAILED_ATTEMPTS = "failed_attempts"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "atm-credentials"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

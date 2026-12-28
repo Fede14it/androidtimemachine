@@ -106,8 +106,10 @@ JitPack o non sanno associarsi con il codice; la cifratura TLS viene da [Conscry
   restrizioni» prima di poter ricevere alcuni permessi.
 - La verifica degli sviluppatori introdotta da Google è attiva dal 30 settembre 2026 in alcuni paesi e sarà estesa nel
   2027. Resta possibile installare con ADB, con un account a distribuzione limitata o con la procedura avanzata.
-- Un servizio in primo piano di tipo `dataSync` può durare al massimo 6 ore al giorno. Il primo backup di un
-  telefono pieno può richiedere più giorni o più aperture dell'app: riprende sempre da dove era.
+- Un servizio in primo piano di tipo `dataSync` può durare al massimo 6 ore al giorno. Il backup avviato a mano usa per
+  questo un [trasferimento avviato dall'utente](https://developer.android.com/develop/background-work/background-tasks/uidt),
+  disponibile da Android 14; quelli automatici no, perché Android lo accetta solo con l'app aperta. Riprendono sempre da
+  dove erano.
 
 ## Fonti
 

@@ -1,6 +1,8 @@
 package org.androidtimemachine.companion
 
 import android.content.ContentValues
+import android.content.Intent
+import android.os.Build
 import android.provider.CalendarContract
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,12 +12,15 @@ import java.util.TimeZone
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.androidtimemachine.companion.backup.BackupJobService
 import org.androidtimemachine.companion.backup.Schedule
 import org.androidtimemachine.companion.backup.deviceInfo
 import org.androidtimemachine.companion.net.EnrollRequest
 import org.androidtimemachine.companion.restore.RestoreWorker
+import org.androidtimemachine.companion.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
 import org.junit.Before
@@ -65,8 +70,28 @@ class ServerFlowTest {
 
     @Test
     fun backup() {
-        Schedule.runNow(app).result.get()
-        waitFor(Schedule.MANUAL)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Schedule.runNow(app)!!.result.get()
+            return waitFor(Schedule.MANUAL)
+        }
+        // Android accepts this kind of job only while the app is on the screen, which takes a moment to open.
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val accepted = (1..120).any { BackupJobService.start(app, wifiOnly = false) || false.also { Thread.sleep(1000) } }
+        assertTrue("Android refused the job", accepted)
+        runBlocking {
+            val waiting = app.getString(R.string.progress_waiting)
+            var running = false
+            val end = withTimeout(300_000) {
+                BackupJobService.progress.first {
+                    val stopped = running && it == waiting
+                    running = it != waiting
+                    it == null || stopped
+                }
+            }
+            assertNull("interrupted", end)
+            val last = app.database.runs().recent().first().firstOrNull()
+            assertEquals(last?.message, true, last?.success)
+        }
     }
 
     @Test
