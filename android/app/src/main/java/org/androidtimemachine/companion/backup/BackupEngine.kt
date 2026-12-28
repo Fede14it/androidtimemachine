@@ -9,10 +9,16 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -55,22 +61,22 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
 
     private val context: Context get() = app
     private val hashes = app.database.hashes()
-    private val errors = mutableListOf<ClientError>()
+    private val errors = Errors()
     private val startedAt = System.currentTimeMillis()
-    private var files = 0
+    private val files = AtomicInteger()
+    private val sent = AtomicLong()
     private var waitingBytes = 0L
     private var checkpointBytes = Long.MAX_VALUE
 
     /** Also read after a failure: a run that made progress deserves another one. */
-    var sentBytes = 0L
-        private set
+    val sentBytes: Long get() = sent.get()
 
     suspend fun run(trigger: String): Summary = withContext(Dispatchers.IO) {
         val exports = File(context.cacheDir, "exports")
         try {
             while (!step(trigger, exports)) Unit
             hashes.purge(startedAt)
-            Summary(files, sentBytes, errors.size)
+            Summary(files.get(), sentBytes, errors.size)
         } finally {
             exports.deleteRecursively()
         }
@@ -80,7 +86,7 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
     private suspend fun step(trigger: String, exports: File): Boolean {
         exports.deleteRecursively()
         errors.clear()
-        files = 0
+        files.set(0)
         waitingBytes = 0
         val states = categories()
         val active = states.filter { it.included }.mapNotNull { Category.of(it.category) }.toSet()
@@ -92,15 +98,26 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
         val chunkBytes = if (policy.maxUploadKbps == null) minOf(backup.maxChunkBytes, CHUNK_BYTES) else SLOW_CHUNK_BYTES
 
         checkpointBytes = backup.checkpointBytes
-        var complete = true
-        for (batch in sources(active, exports).chunked(BATCH)) {
-            checkBattery()
-            complete = send(backup.backupId, batch, chunkBytes)
-            report(Progress(files, sentBytes))
-            if (!complete) break
+        val complete = coroutineScope {
+            // The next files are read while the previous ones travel, so that the network never waits for the disk.
+            val batches = Channel<Map<String, Pair<Source, FileEntry>>>(capacity = 1)
+            val reading = launch {
+                for (batch in batches(sources(active, exports))) batches.send(hash(batch))
+                batches.close()
+            }
+            for (batch in batches) {
+                checkBattery()
+                val all = send(backup.backupId, batch, chunkBytes)
+                report(Progress(files.get(), sentBytes))
+                if (!all) {
+                    reading.cancel()
+                    return@coroutineScope false
+                }
+            }
+            true
         }
         app.server.call { auth ->
-            val answer = commit(auth, backup.backupId, CommitRequest(files, errors.take(MAX_ERRORS), partial = !complete))
+            val answer = commit(auth, backup.backupId, CommitRequest(files.get(), errors.first(MAX_ERRORS), partial = !complete))
             if (!answer.isSuccessful) throw HttpException(answer)
         }
         if (!complete) awaitArchived(backup.backupId)
@@ -109,7 +126,7 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
 
     private suspend fun awaitArchived(backupId: String) {
         while (true) {
-            report(Progress(files, sentBytes, archiving = true))
+            report(Progress(files.get(), sentBytes, archiving = true))
             val state = app.server.call { auth -> backup(auth, backupId) }
             if (state.status == "published") return
             if (state.status == "failed") throw IOException(state.error)
@@ -179,10 +196,22 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
         }
     }
 
+    /** Limited in bytes too: the first of many large videos should not wait until all of them have been read. */
+    private fun batches(sources: Sequence<Source>): Sequence<List<Source>> = sequence {
+        var batch = mutableListOf<Source>()
+        for (source in sources) {
+            batch += source
+            if (batch.size >= BATCH || batch.sumOf { it.size } >= BATCH_BYTES) {
+                yield(batch)
+                batch = mutableListOf()
+            }
+        }
+        if (batch.isNotEmpty()) yield(batch)
+    }
+
     // --- sending -------------------------------------------------------------------------------------
 
-    /** Returns false if it stopped because the server has to archive what it received. */
-    private suspend fun send(backupId: String, batch: List<Source>, chunkBytes: Int): Boolean {
+    private suspend fun hash(batch: List<Source>): Map<String, Pair<Source, FileEntry>> {
         val entries = LinkedHashMap<String, Pair<Source, FileEntry>>()
         for (source in batch) {
             currentCoroutineContext().ensureActive()
@@ -192,19 +221,32 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
             }
             hashOrReport(source)?.let { entries[source.path] = source to it }
         }
+        return entries
+    }
+
+    /** Returns false if it stopped because the server has to archive what it received. */
+    private suspend fun send(backupId: String, entries: Map<String, Pair<Source, FileEntry>>, chunkBytes: Int): Boolean {
         if (entries.isEmpty()) return true
-        files += entries.size
+        files.addAndGet(entries.size)
         val bySha = entries.values.associateBy { it.second.sha256 }
         val plan = announce(backupId, entries.values.map { it.second })
         waitingBytes += plan.waitingBytes
-        for (item in plan.uploads) {
-            // Between two files, so that one larger than a whole step still goes through.
-            if (waitingBytes >= checkpointBytes) return false
-            val (source, entry) = bySha.getValue(item.sha256)
-            uploadOrReport(backupId, source, entry, item, chunkBytes, attempt = 0)
-            waitingBytes += entry.size
+        // Small files spend most of their time waiting for the answer. A bandwidth limit holds for one at a time.
+        val slots = Semaphore(if (policy.maxUploadKbps == null) PARALLEL_UPLOADS else 1)
+        return coroutineScope {
+            for (item in plan.uploads) {
+                slots.acquire()
+                // Between two files, so that one larger than a whole step still goes through.
+                if (waitingBytes >= checkpointBytes) return@coroutineScope false
+                val (source, entry) = bySha.getValue(item.sha256)
+                waitingBytes += entry.size
+                launch {
+                    uploadOrReport(backupId, source, entry, item, chunkBytes, attempt = 0)
+                    slots.release()  // Not after a failure: it cancels the others too.
+                }
+            }
+            true
         }
-        return true
     }
 
     private suspend fun announce(backupId: String, entries: List<FileEntry>): UploadPlan =
@@ -224,8 +266,8 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
         hashes.touch(source.path, 0)
         val again = if (attempt < 2) hashOrReport(source, useCache = false) else null
         if (again == null) {
-            if (errors.none { it.path == source.path }) errors += ClientError(source.path, "il file cambia durante la lettura")
-            files--
+            errors.addOnce(ClientError(source.path, "il file cambia durante la lettura"))
+            files.decrementAndGet()
             return
         }
         announce(backupId, listOf(again)).uploads.firstOrNull()?.let {
@@ -238,7 +280,7 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
         var offset = from
         var input = openAt(source, offset) ?: return true
         try {
-            val buffer = ByteArray(chunkBytes)
+            val buffer = ByteArray((entry.size - offset).coerceIn(1, chunkBytes.toLong()).toInt())
             while (true) {
                 currentCoroutineContext().ensureActive()
                 val length = readUpTo(input, buffer) ?: return true
@@ -258,8 +300,8 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
                     input = openAt(source, offset) ?: return true
                     continue
                 }
-                sentBytes += length
-                report(Progress(files, sentBytes))
+                sent.addAndGet(length.toLong())
+                report(Progress(files.get(), sentBytes))
                 if (result.complete) return false
                 offset = result.offset
                 throttle(length, started)
@@ -344,8 +386,21 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
         return hex(digest.digest()) to size
     }
 
+    /** Files are uploaded together, and each of them may fail. */
+    private class Errors {
+        private val list = mutableListOf<ClientError>()
+        val size: Int get() = synchronized(list) { list.size }
+
+        operator fun plusAssign(error: ClientError) = synchronized(list) { list += error }
+        fun addOnce(error: ClientError) = synchronized(list) { if (list.none { it.path == error.path }) list += error }
+        fun first(count: Int): List<ClientError> = synchronized(list) { list.take(count) }
+        fun clear() = synchronized(list) { list.clear() }
+    }
+
     companion object {
         private const val BATCH = 200
+        private const val BATCH_BYTES = 256L * 1024 * 1024
+        private const val PARALLEL_UPLOADS = 4
         private const val CHUNK_BYTES = 8 * 1024 * 1024
         private const val SLOW_CHUNK_BYTES = 256 * 1024
         private const val ARCHIVE_POLL_MS = 5_000L

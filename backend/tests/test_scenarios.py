@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import uuid
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -147,6 +148,24 @@ def test_07_interrupted_upload_resumes(web: Web, phone: Agent, tmp_path: Path) -
     assert result["sent_bytes"] == 400_000
     assert web.content(web.files(result["id"], "storage/Movies")["v.mp4"]["id"]) == content
     assert web.ok("GET", f"/backups/{started}")["status"] == "aborted"
+
+
+def test_files_uploaded_together(web: Web, phone: Agent, tmp_path: Path) -> None:
+    write(tmp_path, {f"storage/DCIM/{n}.jpg": noise(20_000 + n, 900 + n) for n in range(40)})
+    entries = phone.scan(tmp_path)
+    body = {"categories": [{"category": "dcim", "included": True}]}
+    started = phone.ok("POST", "/backups", json=body)["backup_id"]
+    phone.ok("POST", f"/backups/{started}/entries", json={"entries": entries})
+    # Inside "with" every request runs on the same event loop, as in production.
+    with phone.http, ThreadPoolExecutor(4) as pool:
+        sent = pool.map(
+            lambda entry: phone.upload(started, tmp_path / entry["path"], entry["sha256"], 0, 9_000), entries
+        )
+        assert sum(sent) == sum(entry["size"] for entry in entries)
+    phone.ok("POST", f"/backups/{started}/commit", json={"file_count": 40})
+    run_jobs()
+    result = web.ok("GET", f"/backups/{started}")
+    assert result["status"] == "published" and result["uploaded_bytes"] == sum(e["size"] for e in entries)
 
 
 def test_a_large_first_backup_is_archived_in_steps(

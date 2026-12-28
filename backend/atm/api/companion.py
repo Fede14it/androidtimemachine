@@ -334,8 +334,9 @@ def _append_chunk(device_id: uuid.UUID, sha256: str, size: int, offset: int, chu
     return {"offset": size, "complete": True}
 
 
-# Serializes the chunks of one device. The API runs as a single process, see backend/Dockerfile.
-_upload_locks: dict[uuid.UUID, asyncio.Lock] = {}
+# Serializes the chunks of one content, while different contents of a phone arrive together. The set is fixed,
+# so that it does not grow with the files. The API runs as a single process, see backend/Dockerfile.
+_upload_locks = [asyncio.Lock() for _ in range(256)]
 
 
 @router.put("/backups/{backup_id}/content/{sha256}")
@@ -357,7 +358,7 @@ async def upload_chunk(
             raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, f"Chunks are limited to {limit} bytes")
     if hashlib.sha256(chunk).hexdigest() != x_chunk_sha256:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Chunk was damaged in transit")
-    async with _upload_locks.setdefault(device.id, asyncio.Lock()):
+    async with _upload_locks[int(sha256[:2], 16)]:
         result = await run_in_threadpool(_append_chunk, device.id, sha256, size, offset, bytes(chunk))
         await run_in_threadpool(_count_bytes, db, backup_id, len(chunk))
     return result
