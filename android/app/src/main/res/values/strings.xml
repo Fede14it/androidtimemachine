@@ -55,6 +55,9 @@
     <string name="permission_sms">SMS e MMS</string>
     <string name="permission_call_log">Registro chiamate</string>
     <string name="permission_location">Posizione, per riconoscere la rete Wi-Fi</string>
+    <string name="permission_not_needed">Non serve ai contenuti scelti per il backup.</string>
+    <string name="permission_blocked">Android non mostra più la richiesta. Apri le impostazioni, poi Autorizzazioni.</string>
+    <string name="permission_settings">Impostazioni</string>
     <string name="permission_restricted_help">Se Android non mostra la richiesta per SMS e chiamate, apri Informazioni app, il menu in alto a destra e “Consenti impostazioni con restrizioni”.</string>
     <string name="app_info">Apri Informazioni app</string>
 

@@ -7,7 +7,7 @@ import { Link } from 'react-router'
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Loaded, Modal, Page } from '@/components/ui'
 import { api, type Device, type User } from '@/lib/api'
 import { formatBytes, formatDate, formatRelative } from '@/lib/format'
-import { DEVICE_STATUS, INTEGRITY, PERMISSIONS } from '@/lib/labels'
+import { DEVICE_STATUS, INTEGRITY, permissionBadge, PERMISSIONS } from '@/lib/labels'
 import { useDevices } from '@/lib/selection'
 
 type Enrollment = { id: string; expires_at: string; server_url: string; token: string; qr_payload: string }
@@ -80,7 +80,7 @@ function DeviceDialog({ device, onClose }: { device: Device; onClose: () => void
         {device.info.permissions && Object.keys(device.info.permissions).length > 0 && (
           <div><p className="mb-2 font-medium">{t('Permessi sul telefono')}</p>
             <ul className="space-y-1">{Object.entries(device.info.permissions).map(([key, granted]) => (
-              <li key={key} className="flex justify-between"><span>{t(PERMISSIONS[key] ?? key)}</span><Badge value={granted ? ['Concesso', 'good'] : ['Non concesso', 'warn']} /></li>
+              <li key={key} className="flex justify-between"><span>{t(PERMISSIONS[key] ?? key)}</span><Badge value={permissionBadge(key, granted, device.policy.categories)} /></li>
             ))}</ul></div>
         )}
         {device.owned && (
