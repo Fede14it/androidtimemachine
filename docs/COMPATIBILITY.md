@@ -16,6 +16,7 @@ senza root · **Impossibile** = non recuperabile in nessun caso · **Sperimental
 | Registro chiamate | Permesso speciale (impostazioni con restrizioni) | Consultazione ed esportazione |
 | Elenco applicazioni | Senza root | Nome, versione, icona, architetture |
 | APK e APK divisi | Senza root | Reinstallazione con conferma per ogni app, senza dati |
+| App dal Play Store | Senza root | Un tocco per ogni app nel Play Store; versione più recente, senza dati |
 | File multimediali di WhatsApp | Permesso speciale: accesso a tutti i file | File e copie cifrate `msgstore`, leggibili solo da WhatsApp |
 | Chat di WhatsApp | Dipende dall'app: «Esporta chat» | Testo consultabile nella dashboard |
 | Telegram | Dipende dall'app | Solo i file salvati in memoria; le chat sono sul server di Telegram |

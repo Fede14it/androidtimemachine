@@ -19,6 +19,23 @@ class Confirmations(private val app: CompanionApp) {
         !present
     }
 
+    /** Applications still to take from the Play Store, which does not say how it went: the phone is looked at. */
+    fun storeApps(): List<StoreApp> = staging.storeApps().filter { app ->
+        val present = installer.installedVersion(app.name) != null
+        if (present) finish(app, "installed")
+        !present
+    }
+
+    /** The person did not find it there: the store does not say this to other apps either. */
+    fun unavailable(app: StoreApp) = finish(app, "failed", "non disponibile nel Play Store")
+
+    fun discard(app: StoreApp) = finish(app, "discarded")
+
+    private fun finish(app: StoreApp, state: String, detail: String = "") {
+        staging.record(app.restoreId, RestoreItems(apps = listOf(RestoredApp(app.name, state, detail, PlayStore.SOURCE))))
+        staging.removeStoreApp(app)
+    }
+
     suspend fun install(staged: StagedApp): InstallResult {
         val result = installer.install(staged)
         when (result) {

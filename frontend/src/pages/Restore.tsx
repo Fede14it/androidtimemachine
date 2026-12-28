@@ -12,14 +12,14 @@ import { BackupPicker, useDevices, useSelection, WithBackup } from '@/lib/select
 type RestoreItem = { id: string; target_device_id: string; paths: string[]; status: string; created_at: string; report: Report | null }
 type Report = {
   restored: number; skipped: number; failed: { path: string; error: string }[]
-  apps?: { package: string; state: string; detail: string }[]
+  apps?: { package: string; state: string; detail: string; source?: string }[]
   messages?: { state: string; imported: number; already_present: number; left_out: number; detail: string } | null
 }
 type Choice = { path: string; label: string; file_count: number; size: number }
 type Listing = { folders: { name: string; path: string; file_count: number; size: number }[]; files: { path: string; size: number }[] }
 const MESSAGES = 'data/messages/messages.json'
 const LABELS: Record<string, string> = { 'data/contacts': 'Contatti', 'data/calendar': 'Calendari', [MESSAGES]: 'SMS', apks: 'Applicazioni' }
-const pathLabel = (path: string) => LABELS[path] ?? (path.startsWith('apks/') ? path.slice(5) : path)
+const pathLabel = (path: string) => LABELS[path] ?? (path.startsWith('apks/') ? path.slice(5) : path.startsWith('play/') ? `${path.slice(5)} (Play Store)` : path)
 const APP_STATE: Record<string, [string, Tone]> = {
   waiting: ['Da confermare sul telefono', 'warn'], installed: ['Installata', 'good'], already_installed: ['Già presente', 'muted'],
   failed: ['Non installata', 'bad'], discarded: ['Scartata', 'muted'],
@@ -37,7 +37,7 @@ function Outcome({ report }: { report: Report }) {
       {files && <p>{report.restored} {t('ripristinati')}, {report.skipped} {t('saltati')}</p>}
       {report.failed.length > 0 && <details><summary className="text-bad">{report.failed.length} {t('non riusciti')}</summary>{report.failed.map((f) => <p key={f.path} className="break-all">{f.path}: {f.error}</p>)}</details>}
       {apps.length > 0 && <details open={apps.length < 6}><summary>{t('App')}: {apps.filter((a) => a.state === 'installed').length} {t('installate su')} {apps.length}</summary>
-        {apps.map((a) => <p key={a.package} className="mt-1 break-all"><Badge value={APP_STATE[a.state]} /> {a.package}{a.detail && `: ${a.detail}`}</p>)}</details>}
+        {apps.map((a) => <p key={a.package} className="mt-1 break-all"><Badge value={a.source === 'play' && a.state === 'waiting' ? ['Da installare dal Play Store', 'warn'] : APP_STATE[a.state]} /> {a.package}{a.detail && `: ${a.detail}`}</p>)}</details>}
       {messages && <p>SMS: <Badge value={MESSAGES_STATE[messages.state]} /> {messages.state === 'imported' && `${messages.imported} ${t('importati')}, ${messages.already_present} ${t('già presenti')}, ${messages.left_out} ${t('non importabili')}`}{messages.detail && ` ${messages.detail}`}</p>}
     </div>
   )
@@ -79,6 +79,7 @@ function Wizard({ backup, initial }: { backup: Backup; initial: string[] }) {
         <Loaded query={folders}>{(list) => <div className="grid gap-2 sm:grid-cols-2">{list.map((f) => <Checkbox key={f.path} label={`${t(f.label)} (${f.file_count} file, ${formatBytes(f.size)})`} checked={paths.has(f.path)} onChange={() => toggle(f.path)} />)}{extra.map((p) => <Checkbox key={p} label={pathLabel(p)} checked onChange={() => toggle(p)} />)}</div>}</Loaded>
         <p className="mt-2 text-xs text-muted">{t('Per scegliere singoli file, selezionali in')} <Link className="underline" to={`/files?device=${backup.device_id}&backup=${backup.id}`}>{t('Esplora file')}</Link>{t(', e le singole app in')} <Link className="underline" to={`/apps?device=${backup.device_id}&backup=${backup.id}`}>{t('Applicazioni')}</Link>.</p>
         {[...paths].some((p) => p === 'apks' || p.startsWith('apks/')) && <p className="mt-2 rounded-lg bg-raised px-3 py-2 text-sm">{t('Android chiederà conferma sul telefono per ogni app. Le app tornano senza accessi, chat e impostazioni.')}</p>}
+        {[...paths].some((p) => p.startsWith('play/')) && <p className="mt-2 rounded-lg bg-raised px-3 py-2 text-sm">{t('Per le app del Play Store il telefono apre una scheda alla volta e tu tocchi Installa. Arriva la versione più recente, con l’account Google del telefono.')}</p>}
         {paths.has(MESSAGES) && <p className="mt-2 rounded-lg bg-raised px-3 py-2 text-sm">{t('Per importare gli SMS, l’app deve diventare per pochi minuti quella predefinita per i messaggi. Gli MMS restano consultabili nel backup.')}</p>}
       </fieldset>
       <Field label={t('3. Se un file esiste già ed è diverso')}><Select value={policy} onChange={(e) => setPolicy(e.target.value)}><option value="rename">{t('Conserva entrambi, rinominando quello ripristinato')}</option><option value="skip">{t('Lascia quello sul telefono')}</option><option value="overwrite">{t('Sostituisci quello sul telefono')}</option></Select></Field>

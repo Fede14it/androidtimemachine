@@ -1,10 +1,14 @@
 package org.androidtimemachine.companion.ui
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.drawable.Drawable
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
@@ -44,6 +48,7 @@ import org.androidtimemachine.companion.restore.Confirmations
 import org.androidtimemachine.companion.restore.InstallResult
 import org.androidtimemachine.companion.restore.RestoreWorker
 import org.androidtimemachine.companion.restore.StagedApp
+import org.androidtimemachine.companion.restore.StoreApp
 import org.androidtimemachine.companion.sms.MessageImportWorker
 import org.androidtimemachine.companion.sms.TemporarySmsApp
 import retrofit2.HttpException
@@ -59,6 +64,8 @@ data class UiState(
     val restores: List<String> = emptyList(),
     val folders: Set<String> = emptySet(),
     val apps: List<PendingApp> = emptyList(),
+    /** Applications to install from the Play Store. */
+    val storeApps: List<StoreApp> = emptyList(),
     /** Restores with messages to import. */
     val messages: List<String> = emptyList(),
     /** Name of the application being installed. */
@@ -117,10 +124,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The store installs in the background, also after the person came back here. */
+    private val installations = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (mutableState.value.storeApps.any { it.name == intent.data?.schemeSpecificPart }) settle()
+        }
+    }
+
     init {
+        val added = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") }
+        ContextCompat.registerReceiver(app, installations, added, ContextCompat.RECEIVER_NOT_EXPORTED)
         // A restore or an import that ends leaves something else to show.
-        viewModelScope.launch { runs.collect { showConfirmations() } }
-        viewModelScope.launch { progress.map { it == null }.distinctUntilChanged().collect { showConfirmations() } }
+        viewModelScope.launch { runs.collect { settle() } }
+        viewModelScope.launch { progress.map { it == null }.distinctUntilChanged().collect { settle() } }
+    }
+
+    override fun onCleared() = app.unregisterReceiver(installations)
+
+    /** Applies a change to what waits for the person, shows it and tells the server. */
+    private fun settle(change: () -> Unit = {}) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { change() }
+            showConfirmations()
+            confirmations.send()
+        }
     }
 
     fun refresh() {
@@ -139,6 +166,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 mutableState.update { it.copy(stage = Stage.PENDING) }
                 return@launch
             }
+            showConfirmations()
             confirmations.send()
             val answer = Schedule.synchronize(app)
             mutableState.update {
@@ -163,10 +191,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 PendingApp(staged, label, icon, installErrors[staged])
             }
         }
+        val storeApps = withContext(Dispatchers.IO) { confirmations.storeApps() }
         val messages = app.staging.messages()
-        if (pending.isEmpty() && messages.isEmpty()) NotificationManagerCompat.from(app).cancel(RestoreWorker.ALERT_CONFIRM)
+        if (pending.isEmpty() && storeApps.isEmpty() && messages.isEmpty()) NotificationManagerCompat.from(app).cancel(RestoreWorker.ALERT_CONFIRM)
         mutableState.update {
-            it.copy(apps = pending, messages = messages, smsAppToChoose = TemporarySmsApp.appToChooseAgain(app))
+            it.copy(apps = pending, storeApps = storeApps, messages = messages, smsAppToChoose = TemporarySmsApp.appToChooseAgain(app))
         }
     }
 
@@ -190,13 +219,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun discard(pending: PendingApp) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { confirmations.discard(pending.staged) }
-            showConfirmations()
-            confirmations.send()
-        }
-    }
+    fun discard(pending: PendingApp) = settle { confirmations.discard(pending.staged) }
+
+    fun discard(storeApp: StoreApp) = settle { confirmations.discard(storeApp) }
+
+    fun unavailable(storeApp: StoreApp) = settle { confirmations.unavailable(storeApp) }
 
     /** Android's question about the default app for messages, or null if it cannot be asked. */
     fun askForSms(): Intent? {

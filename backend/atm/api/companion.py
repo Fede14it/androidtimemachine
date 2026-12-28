@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from atm import events, sessions
 from atm.api import schemas
-from atm.api.restores import selected_files
+from atm.api.restores import play_store_apps, selected_files
 from atm.config import get_settings
 from atm.deps import ApprovedDevice, Db, EnrolledDevice, audit, client_ip
 from atm.engine import snapshot, store
@@ -90,6 +90,7 @@ class RestoredApp(BaseModel):
     # Android lets nobody install an application without the person's confirmation on the phone.
     state: Literal["waiting", "installed", "already_installed", "failed", "discarded"]
     detail: str = Field("", max_length=1000)
+    source: Literal["backup", "play"] = "backup"
 
 
 class RestoredMessages(BaseModel):
@@ -512,6 +513,9 @@ def restore_plan(restore_id: uuid.UUID, device: ApprovedDevice, db: Db) -> dict[
     restore = _own_restore(db, device, restore_id)
     backup = db.get_one(Backup, restore.backup_id)
     files = selected_files(db, backup, restore.paths)
+    # The copy in the backup comes first when the same application was chosen both ways.
+    copied = {file.path.split("/")[1] for file in files if file.path.startswith("apks/")}
+    apps = [app for app in play_store_apps(db, backup, restore.paths) if app["package"] not in copied]
     restore.status = "running"
     db.commit()
     return {
@@ -519,6 +523,7 @@ def restore_plan(restore_id: uuid.UUID, device: ApprovedDevice, db: Db) -> dict[
         "conflict_policy": restore.conflict_policy,
         "total_bytes": sum(file.size for file in files),
         "files": [schemas.FileResponse.model_validate(file).model_dump() for file in files],
+        "play_apps": apps,
     }
 
 

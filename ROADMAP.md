@@ -34,6 +34,7 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | Notifiche via webhook (Home Assistant, n8n) ed e-mail | Fatto con server locali di prova |
 | Notifiche via Telegram | Scritto, da provare con un bot |
 | Reinstallazione degli APK sul telefono con conferma di Android | Fatto su un Android 12 virtuale; da provare su un telefono reale e con APK divisi |
+| Reinstallazione delle app dal Play Store, un tocco per app | Fatto su un Android 12 virtuale con un finto Play Store; da provare con quello vero |
 | Importazione degli SMS sul telefono | Fatto su un Android 12 virtuale; da provare su un telefono reale |
 | Confronto dei contatti tra versioni | Fatto |
 

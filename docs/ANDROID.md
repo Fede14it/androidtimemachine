@@ -78,6 +78,23 @@ volta Android chiede di autorizzare l'installazione da questa fonte, poi chiede 
   installata. Il motivo compare nell'app e nella dashboard.
 - Fino alla conferma i pacchetti restano nella memoria privata dell'app. **Scarta** li elimina.
 
+### App dal Play Store
+
+Nella pagina **Applicazioni** si sceglie da dove reinstallare: **APK del backup** oppure **Play Store**, per tutte le app
+insieme o una per una nella colonna **Reinstalla da**. Un'app con una sola possibilità usa quella: gli APK se non era
+stata installata dal Play Store, il Play Store se il backup contiene solo l'elenco delle app.
+
+Sul telefono compaiono in **App dal Play Store**. **Apri la prossima** mostra la scheda dell'app: tocca **Installa** e
+torna indietro per passare alla successiva, senza aspettare la fine. L'app companion riconosce da sola quelle arrivate.
+
+- Google non offre alle app un modo per installarne altre dal Play Store senza un tocco per ciascuna: vedi
+  [FEASIBILITY.md](FEASIBILITY.md).
+- Arriva la versione più recente, non quella del backup, adatta al telefono. Le app a pagamento richiedono l'account
+  Google con cui sono state comprate.
+- Un'app già presente, in qualunque versione, non viene toccata.
+- Se un'app non è più nel Play Store tocca **Non c'è**, poi nella dashboard scegli gli APK del backup, se ci sono.
+- Anche dal Play Store le app tornano senza accessi, chat e impostazioni, salvo ciò che recuperano da sole.
+
 ### SMS
 
 Android permette di scrivere SMS solo all'app predefinita per i messaggi. Con **Importa** l'app chiede di diventarlo,

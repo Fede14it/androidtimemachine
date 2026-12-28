@@ -68,6 +68,17 @@ container privilegiato con dati personali e applicazioni non fidate non offre un
 Limiti comuni a tutte: le applicazioni con solo codice ARM possono non funzionare, quelle che usano Play
 Integrity o DRM possono rifiutarsi di partire, e il progetto non tenta di aggirare questi controlli.
 
+## Reinstallare le app dal Play Store
+
+| Strada | Esito |
+| --- | --- |
+| [Google Play Developer API](https://developers.google.com/android-publisher) | Gestisce solo le app pubblicate da chi la usa: non installa nulla sui telefoni |
+| [Installazione remota per aziende](https://developers.google.com/android/work/play/emm-api/distribute) | Installa senza tocchi, ma solo su telefoni gestiti da un'organizzazione, con account Google Play gestiti; le nuove registrazioni all'API Play EMM sono chiuse |
+| API interna del Play Store, ricostruita da progetti come [Aurora Store](https://github.com/whyorean/AuroraStore) | Non documentata né autorizzata da Google: può smettere di funzionare in ogni momento, e chiederebbe di affidare a questo progetto l'accesso a un account Google |
+| [Scheda di installazione del Play Store](https://developer.android.com/distribute/marketing-tools/inline-installs) | Pubblica e documentata: un tocco su **Installa** per ogni app |
+
+Scelta l'ultima, con la copia nel backup per le app che il Play Store non ha.
+
 ## Distribuzione dell'app
 
 - L'accesso a tutti i file, agli SMS e al registro chiamate non è compatibile con le regole del Play Store

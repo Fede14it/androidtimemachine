@@ -2,7 +2,9 @@ package org.androidtimemachine.companion
 
 import android.content.pm.PackageInstaller
 import java.io.File
+import org.androidtimemachine.companion.net.PlayApp
 import org.androidtimemachine.companion.net.RestoreItems
+import org.androidtimemachine.companion.net.RestorePlan
 import org.androidtimemachine.companion.net.RestoredApp
 import org.androidtimemachine.companion.net.RestoredMessages
 import org.androidtimemachine.companion.net.ServerClient
@@ -82,6 +84,34 @@ class RestoreConfirmationsTest {
         staging.removeApp(second)
         staging.sent("r1", staging.unsent().getValue("r1"))
         assertFalse(File(folder.root, "r1").exists())
+    }
+
+    @Test
+    fun `applications of the store wait like the others and leave nothing behind`() {
+        staging.keepStoreApps("r1", listOf(PlayApp("org.example.b", "Zeta"), PlayApp("org.example.a", "alfa")))
+        assertTrue(staging.storeApps().isEmpty())
+        staging.publish("r1")
+        val (first, second) = staging.storeApps()
+        assertEquals(listOf("alfa", "Zeta"), listOf(first.label, second.label))
+        staging.record("r1", RestoreItems(listOf(RestoredApp(first.name, "installed", source = "play"))))
+        staging.removeStoreApp(first)
+        staging.sent("r1", staging.unsent().getValue("r1"))
+        assertEquals(listOf(second), staging.storeApps())
+        staging.record("r1", RestoreItems(listOf(RestoredApp(second.name, "discarded", source = "play"))))
+        staging.removeStoreApp(second)
+        staging.sent("r1", staging.unsent().getValue("r1"))
+        assertFalse(File(folder.root, "r1").exists())
+        // Removing it twice does not bring the folder back.
+        staging.removeStoreApp(second)
+        assertFalse(File(folder.root, "r1").exists())
+    }
+
+    @Test
+    fun `plans with and without the store are readable`() {
+        val plan = """{"id":"1","conflict_policy":"skip","total_bytes":0,"files":[]"""
+        val app = """{"package":"org.example.a","label":"Prima"}"""
+        assertEquals(emptyList<PlayApp>(), ServerClient.json.decodeFromString<RestorePlan>("$plan}").playApps)
+        assertEquals(listOf(PlayApp("org.example.a", "Prima")), ServerClient.json.decodeFromString<RestorePlan>("$plan,\"play_apps\":[$app]}").playApps)
     }
 
     private fun sms(address: String?, date: Long, type: String = "inbox", body: String = "ciao") = ExportedMessage("sms", address, date, type, body)

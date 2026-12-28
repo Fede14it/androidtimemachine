@@ -71,7 +71,9 @@ import org.androidtimemachine.companion.backup.isBatteryUnrestricted
 import org.androidtimemachine.companion.backup.isGranted
 import org.androidtimemachine.companion.data.Run
 import org.androidtimemachine.companion.net.Policy
+import org.androidtimemachine.companion.restore.PlayStore
 import org.androidtimemachine.companion.restore.RestoreTarget
+import org.androidtimemachine.companion.restore.StoreApp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -178,6 +180,7 @@ private fun Ready(model: MainViewModel, state: UiState, visits: Int) {
         }
     }
     if (state.apps.isNotEmpty()) RestoredApps(model, state, visits, enabled = progress == null)
+    if (state.storeApps.isNotEmpty()) StoreApps(model, state.storeApps)
     if (state.messages.isNotEmpty()) RestoredSms(model, state.messages, enabled = progress == null)
     state.smsAppToChoose?.let { name ->
         Section(stringResource(R.string.sms_give_back_title)) {
@@ -258,6 +261,38 @@ private fun RestoredApps(model: MainViewModel, state: UiState, visits: Int, enab
                         TextButton(onClick = { model.install(listOf(app)) }, enabled = idle && allowed) { Text(stringResource(R.string.apps_install)) }
                         TextButton(onClick = { model.discard(app) }, enabled = idle) { Text(stringResource(R.string.apps_discard)) }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Applications to take from the Play Store, one page after the other: the store installs them in the meantime. */
+@Composable
+private fun StoreApps(model: MainViewModel, apps: List<StoreApp>) {
+    val context = LocalContext.current
+    var opened by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // The sheet of the store asks to be started for a result, but the result says nothing about the installation.
+    val store = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { model.refresh() }
+    val available = remember(apps) { PlayStore.open(context, apps.first().name) != null }
+    val open = { app: StoreApp ->
+        PlayStore.open(context, app.name)?.let {
+            store.launch(it)
+            opened = opened - app.name + app.name
+        }
+    }
+    Section(stringResource(R.string.store_title)) {
+        Text(stringResource(if (available) R.string.store_help else R.string.store_missing))
+        val next = apps.firstOrNull { it.name !in opened }
+        if (available && next != null) Button(onClick = { open(next) }) { Text(stringResource(R.string.store_next, next.label)) }
+        for (app in apps) {
+            Column(Modifier.fillMaxWidth()) {
+                Text(app.label)
+                if (app.name in opened) Hint(stringResource(R.string.store_opened))
+                Row {
+                    TextButton(onClick = { open(app) }, enabled = available) { Text(stringResource(R.string.store_open)) }
+                    TextButton(onClick = { model.unavailable(app) }) { Text(stringResource(R.string.store_unavailable)) }
+                    TextButton(onClick = { model.discard(app) }) { Text(stringResource(R.string.apps_discard)) }
                 }
             }
         }

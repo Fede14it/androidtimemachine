@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import os
 import random
 import shutil
@@ -361,6 +362,41 @@ def test_09_apps_and_messages_wait_for_the_person(web: Web, phone: Agent, tmp_pa
     assert report["messages"] == {**imported, "detail": ""}
     other = web.pair("Altro telefono")
     assert other.call("POST", f"{path}/items", json=installed).status_code == 404
+
+
+def test_09_apps_from_the_play_store(web: Web, phone: Agent, tmp_path: Path) -> None:
+    listed = [
+        {"package": "org.example.a", "label": "Prima", "installer": "com.android.vending"},
+        {"package": "org.example.b", "label": "Seconda", "installer": None},
+    ]
+    write(tmp_path, {
+        "apks/org.example.b/1/base.apk": noise(5000, 4),
+        "data/apps/inventory.json": json.dumps({"apps": listed}).encode(),
+    })  # fmt: skip
+    done = backup(web, phone, tmp_path)
+    apps = web.ok("GET", f"/backups/{done['id']}/apps")["items"]
+    assert [(app["from_play_store"], app["apk_available"]) for app in apps] == [(True, False), (False, True)]
+    body = {"backup_id": done["id"], "target_device_id": phone.state["device_id"]}
+    for paths in (["play/org.example.zzz"], ["play/org.example.zzz", "apks"]):
+        assert web.status("POST", "/restores", json={**body, "paths": paths}) == 422
+
+    # No package travels for an application of the store, and the copy wins when both were chosen.
+    chosen = ["play/org.example.a", "play/org.example.b", "apks/org.example.b"]
+    path = f"/restores/{web.ok('POST', '/restores', json={**body, 'paths': chosen})['id']}"
+    plan = phone.ok("GET", path)
+    assert [f["path"] for f in plan["files"]] == ["apks/org.example.b/1/base.apk"]
+    assert plan["play_apps"] == [{"package": "org.example.a", "label": "Prima"}]
+
+    only = web.ok("POST", "/restores", json={**body, "paths": ["play/org.example.a"]})
+    path = f"/restores/{only['id']}"
+    assert phone.ok("GET", path)["files"] == []
+    app = {"package": "org.example.a", "source": "play"}
+    phone.ok(
+        "POST", f"{path}/report", json={"restored": 0, "skipped": 0, "apps": [{**app, "state": "waiting"}]}
+    )
+    phone.ok("POST", f"{path}/items", json={"apps": [{**app, "state": "installed"}]})
+    restores = {restore["id"]: restore for restore in web.ok("GET", "/restores")}
+    assert restores[only["id"]]["report"]["apps"] == [{**app, "state": "installed", "detail": ""}]
 
 
 def test_11_zip_and_browsing_after_the_phone_is_gone(web: Web, phone: Agent, tmp_path: Path) -> None:

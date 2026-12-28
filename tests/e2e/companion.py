@@ -195,6 +195,33 @@ def restore_apps_and_messages(server: Server, phone: Phone, device: str, backup:
     step(f"SMS importati, app dei messaggi di nuovo {own_app}: {json.dumps(report()['messages'])}")
 
 
+def restore_from_store(server: Server, phone: Phone, device: str, backup: str, tests: Path) -> None:
+    """The emulator has no store: another installer takes its place, and the app has to notice by itself."""
+    package = f"{PACKAGE}.test"
+    body = {"backup_id": backup, "target_device_id": device, "paths": [f"play/{package}"]}
+    server.json("/restores", body)
+    phone.adb("uninstall", package)
+    phone.shell("am", "force-stop", PACKAGE)
+    phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
+
+    def state() -> str:
+        report = server.json("/restores")[0]["report"]
+        return report["apps"][0]["state"] if report else ""
+
+    def until(expected: str) -> None:
+        for _ in range(60):
+            if state() == expected:
+                return
+            time.sleep(1)
+        raise SystemExit(f"the application of the store is {state()!r} and not {expected!r}")
+
+    tap(phone, "Ripristina")
+    until("waiting")
+    phone.adb("install", str(tests))
+    until("installed")
+    step("app installata da un'altra fonte, riconosciuta e segnata nella dashboard")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", default="http://127.0.0.1:8080")
@@ -325,6 +352,7 @@ def main() -> None:
     step(f"ripristino sul telefono: {json.dumps(report['report'])}")
 
     restore_apps_and_messages(server, phone, device["id"], first["id"])
+    restore_from_store(server, phone, device["id"], first["id"], options.tests)
 
     # Scenario 8: a network that fails during the upload.
     with tempfile.NamedTemporaryFile(suffix=".bin") as file:
