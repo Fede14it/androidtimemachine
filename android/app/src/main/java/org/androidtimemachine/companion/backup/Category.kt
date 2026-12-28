@@ -33,10 +33,10 @@ enum class Category(
     CUSTOM("custom", "Cartelle aggiunte", "completo"),
     CONTACTS("contacts", "Contatti", "completo, in formato VCF", permissions = listOf(Manifest.permission.READ_CONTACTS)),
     CALENDAR("calendar", "Calendari", "eventi, in formato ICS", permissions = listOf(Manifest.permission.READ_CALENDAR)),
-    MESSAGES("messages", "SMS e MMS", "consultazione dal browser", permissions = listOf(Manifest.permission.READ_SMS)),
+    MESSAGES("messages", "SMS e MMS", "SMS reimportabili; MMS solo da consultare", permissions = listOf(Manifest.permission.READ_SMS)),
     CALL_LOG("call_log", "Registro chiamate", "consultazione dal browser", permissions = listOf(Manifest.permission.READ_CALL_LOG)),
     APP_INVENTORY("app_inventory", "Elenco applicazioni", "nomi e versioni, senza dati privati"),
-    APKS("apks", "Pacchetti APK", "reinstallazione, senza dati privati"),
+    APKS("apks", "Pacchetti APK", "reinstallazione con conferma, senza dati privati"),
     ;
 
     companion object {

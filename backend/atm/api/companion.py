@@ -85,7 +85,30 @@ class CommitBody(BaseModel):
     errors: list[schemas.ClientError] = Field(default_factory=list, max_length=5000)
 
 
-class RestoreReportBody(BaseModel):
+class RestoredApp(BaseModel):
+    package: str = Field(min_length=1, max_length=255)
+    # Android lets nobody install an application without the person's confirmation on the phone.
+    state: Literal["waiting", "installed", "already_installed", "failed", "discarded"]
+    detail: str = Field("", max_length=1000)
+
+
+class RestoredMessages(BaseModel):
+    state: Literal["waiting", "imported", "failed", "discarded"]
+    imported: int = Field(0, ge=0)
+    already_present: int = Field(0, ge=0)
+    # Multimedia messages, and texts without a number.
+    left_out: int = Field(0, ge=0)
+    detail: str = Field("", max_length=1000)
+
+
+class RestoreItemsBody(BaseModel):
+    """What the person has to confirm on the phone, and later what became of it."""
+
+    apps: list[RestoredApp] = Field(default_factory=list, max_length=5000)
+    messages: RestoredMessages | None = None
+
+
+class RestoreReportBody(RestoreItemsBody):
     restored: int = Field(ge=0)
     skipped: int = Field(ge=0)
     failed: list[schemas.ClientError] = Field(default_factory=list, max_length=5000)
@@ -470,15 +493,16 @@ def backup_state(backup_id: uuid.UUID, device: ApprovedDevice, db: Db) -> dict[s
 # --- restore -----------------------------------------------------------------------------------------
 
 
-def _own_restore(db: Session, device: Device, restore_id: uuid.UUID) -> RestoreRequest:
-    restore = db.scalar(
-        select(RestoreRequest).where(
-            RestoreRequest.id == restore_id, RestoreRequest.target_device_id == device.id
-        )
+def _own_restore(
+    db: Session, device: Device, restore_id: uuid.UUID, *states: str, lock: bool = False
+) -> RestoreRequest:
+    query = select(RestoreRequest).where(
+        RestoreRequest.id == restore_id, RestoreRequest.target_device_id == device.id
     )
+    restore = db.scalar(query.with_for_update() if lock else query)
     if restore is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Restore not found")
-    if restore.status not in ("pending", "running"):
+    if restore.status not in (states or ("pending", "running")):
         raise HTTPException(status.HTTP_409_CONFLICT, f"Restore is {restore.status}")
     return restore
 
@@ -518,9 +542,27 @@ def restore_report(restore_id: uuid.UUID, body: RestoreReportBody, device: Appro
     restore.report = body.model_dump()
     restore.status = "completed" if not body.failed else "partial"
     restore.finished_at = utcnow()
+    text = f"{body.restored} ripristinati, {body.skipped} saltati, {len(body.failed)} non riusciti."
+    if any(app.state == "waiting" for app in body.apps) or (
+        body.messages and body.messages.state == "waiting"
+    ):
+        text += " Le app e i messaggi attendono una conferma sul telefono."
     notify(
-        db, "restore_completed", f"Ripristino su {device.name} terminato",
-        body=f"{body.restored} ripristinati, {body.skipped} saltati, {len(body.failed)} non riusciti.",
+        db, "restore_completed", f"Ripristino su {device.name} terminato", body=text,
         severity="warning" if body.failed else "info", user_id=device.owner_id, device_id=device.id,
     )  # fmt: skip
+    db.commit()
+
+
+@router.post("/restores/{restore_id}/items", status_code=204)
+def restore_items(restore_id: uuid.UUID, body: RestoreItemsBody, device: ApprovedDevice, db: Db) -> None:
+    """Outcome of what was waiting for the person, sent as it happens: only what is named changes."""
+    restore = _own_restore(db, device, restore_id, "completed", "partial", lock=True)
+    report = dict(restore.report or {})
+    apps = {app["package"]: app for app in report.get("apps", [])}
+    apps |= {app.package: app.model_dump() for app in body.apps if app.package in apps}
+    report["apps"] = list(apps.values())
+    if body.messages and report.get("messages"):
+        report["messages"] = body.messages.model_dump()
+    restore.report = report
     db.commit()

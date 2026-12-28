@@ -7,7 +7,16 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from atm.api import schemas
-from atm.deps import CurrentUser, Db, OwnedBackup, PublishedBackup, ReadableBackup, audit, readable_devices
+from atm.deps import (
+    CurrentUser,
+    Db,
+    OtherBackup,
+    OwnedBackup,
+    PublishedBackup,
+    ReadableBackup,
+    audit,
+    readable_devices,
+)
 from atm.engine import paths, store
 from atm.engine.snapshot import versions_at
 from atm.models import Backup, BackupStatus, Device, FileVersion
@@ -107,19 +116,10 @@ def _apps(db: Db, version: FileVersion | None) -> dict[str, dict[str, Any]]:
 
 @router.get("/{backup_id}/diff/{other_id}")
 def compare(
-    backup: PublishedBackup, other_id: uuid.UUID, user: CurrentUser, db: Db,
-    limit: int = Query(1000, ge=1, le=10000),
-) -> DiffResponse:  # fmt: skip
+    backup: PublishedBackup, other: OtherBackup, db: Db, limit: int = Query(1000, ge=1, le=10000)
+) -> DiffResponse:
     """What changed going from `other_id` to `backup_id`."""
-    other = db.scalar(
-        select(Backup).where(
-            Backup.id == other_id,
-            Backup.device_id == backup.device_id,
-            Backup.status == BackupStatus.PUBLISHED,
-        )
-    )
-    if other is None or other.seq is None or backup.seq is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Backup to compare not found")
+    seq, other_seq = backup.seq or 0, other.seq or 0
 
     def files(seq: int, not_in: int) -> dict[str, FileVersion]:
         # Rows valid in both backups are unchanged and need not be loaded.
@@ -130,7 +130,7 @@ def compare(
         )
         return {row.path: row for row in rows}
 
-    after, before = files(backup.seq, other.seq), files(other.seq, backup.seq)
+    after, before = files(seq, other_seq), files(other_seq, seq)
     gone = {path: row for path, row in before.items() if path not in after}
     by_sha: dict[str, list[str]] = {}
     for path, row in gone.items():

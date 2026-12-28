@@ -12,10 +12,10 @@ senza root · **Impossibile** = non recuperabile in nessun caso · **Sperimental
 | Cartelle su scheda SD o di altri fornitori | Senza root: scelta della cartella | File identici |
 | Contatti | Senza root | VCF completo; sul telefono si importano con l'app Contatti |
 | Calendari | Senza root | Eventi in ICS; gli inviti restano legati all'account |
-| SMS e MMS | Permesso speciale (impostazioni con restrizioni) | Consultazione ed esportazione; non i messaggi RCS |
+| SMS e MMS | Permesso speciale (impostazioni con restrizioni) | Consultazione ed esportazione; gli SMS si reimportano, gli MMS no; non i messaggi RCS |
 | Registro chiamate | Permesso speciale (impostazioni con restrizioni) | Consultazione ed esportazione |
 | Elenco applicazioni | Senza root | Nome, versione, icona, architetture |
-| APK e APK divisi | Senza root | Reinstallazione, senza dati |
+| APK e APK divisi | Senza root | Reinstallazione con conferma per ogni app, senza dati |
 | File multimediali di WhatsApp | Permesso speciale: accesso a tutti i file | File e copie cifrate `msgstore`, leggibili solo da WhatsApp |
 | Chat di WhatsApp | Dipende dall'app: «Esporta chat» | Testo consultabile nella dashboard |
 | Telegram | Dipende dall'app | Solo i file salvati in memoria; le chat sono sul server di Telegram |

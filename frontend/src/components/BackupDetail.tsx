@@ -6,7 +6,8 @@ import { useNavigate } from 'react-router'
 import { api, downloadZip, type Backup, type User } from '@/lib/api'
 import { formatBytes, formatCount, formatDate, formatDuration } from '@/lib/format'
 import { BACKUP_STATUS, categoryLabel, INTEGRITY } from '@/lib/labels'
-import { Badge, Button, ErrorText, Field, Loaded, Modal, Select } from './ui'
+import { CompareWith } from '@/lib/selection'
+import { Badge, Button, ErrorText, Loaded, Modal } from './ui'
 
 type Diff = {
   added: number; modified: number; deleted: number; renamed: number; truncated: boolean
@@ -17,46 +18,28 @@ const CHANGES: Record<string, [string, 'good' | 'info' | 'bad' | 'muted']> = {
   added: ['Aggiunto', 'good'], modified: ['Modificato', 'info'], deleted: ['Eliminato', 'bad'], renamed: ['Spostato', 'muted'],
 }
 
-function CompareDialog({ backup, onClose }: { backup: Backup; onClose: () => void }) {
+function Changes({ backup, other }: { backup: Backup; other: Backup }) {
   const { t } = useTranslation()
-  const others = useQuery({
-    queryKey: ['backups', 'published', backup.device_id],
-    queryFn: () => api<Backup[]>(`/backups?device_id=${backup.device_id}&published_only=true&limit=2000`),
-  })
-  const [chosen, setChosen] = useState('')
-  const list = others.data?.filter((item) => item.id !== backup.id) ?? []
-  const other = chosen || (list.find((item) => item.seq! < backup.seq!) ?? list[0])?.id
-  const diff = useQuery({
-    queryKey: ['diff', backup.id, other], queryFn: () => api<Diff>(`/backups/${backup.id}/diff/${other}`), enabled: !!other,
-  })
+  const diff = useQuery({ queryKey: ['diff', backup.id, other.id], queryFn: () => api<Diff>(`/backups/${backup.id}/diff/${other.id}`) })
   return (
-    <Modal open wide onClose={onClose} title={`${t('Cosa è cambiato nel backup del')} ${formatDate(backup.started_at)}`}>
-      {others.data && !list.length ? <p className="text-sm text-muted">{t('Serve almeno un altro backup da confrontare.')}</p> : (
-        <div className="space-y-4">
-          <Field label={t('Rispetto a')}>
-            <Select value={other} onChange={(e) => setChosen(e.target.value)}>{list.map((item) => <option key={item.id} value={item.id}>{formatDate(item.started_at)}</option>)}</Select>
-          </Field>
-          <Loaded query={diff}>
-            {(data) => (
-              <div className="space-y-4 text-sm">
-                <p>{data.added} {t('aggiunti')}, {data.modified} {t('modificati')}, {data.deleted} {t('eliminati')}, {data.renamed} {t('spostati')}</p>
-                {[['Applicazioni aggiunte', data.apps_added], ['Applicazioni rimosse', data.apps_removed],
-                  ['Applicazioni aggiornate', data.apps_updated.map((a) => `${a.package} (${a.from} → ${a.to})`)]].map(([label, values]) =>
-                  (values as string[]).length > 0 && <p key={label as string}><span className="text-muted">{t(label as string)}: </span>{(values as string[]).join(', ')}</p>)}
-                <ul className="max-h-96 divide-y divide-line overflow-y-auto">
-                  {data.items.map((item) => (
-                    <li key={item.change + item.path} className="flex items-center gap-3 py-2"><Badge value={CHANGES[item.change]} />
-                      <span className="min-w-0 flex-1 break-all">{item.renamed_from ? `${item.renamed_from} → ${item.path}` : item.path}</span>
-                      <span className="whitespace-nowrap text-muted">{formatBytes(item.size)}</span></li>
-                  ))}
-                </ul>
-                {data.truncated && <p className="text-muted">{t('Elenco limitato ai primi 1000 file.')}</p>}
-              </div>
-            )}
-          </Loaded>
+    <Loaded query={diff}>
+      {(data) => (
+        <div className="space-y-4 text-sm">
+          <p>{data.added} {t('aggiunti')}, {data.modified} {t('modificati')}, {data.deleted} {t('eliminati')}, {data.renamed} {t('spostati')}</p>
+          {[['Applicazioni aggiunte', data.apps_added], ['Applicazioni rimosse', data.apps_removed],
+            ['Applicazioni aggiornate', data.apps_updated.map((a) => `${a.package} (${a.from} → ${a.to})`)]].map(([label, values]) =>
+            (values as string[]).length > 0 && <p key={label as string}><span className="text-muted">{t(label as string)}: </span>{(values as string[]).join(', ')}</p>)}
+          <ul className="max-h-96 divide-y divide-line overflow-y-auto">
+            {data.items.map((item) => (
+              <li key={item.change + item.path} className="flex items-center gap-3 py-2"><Badge value={CHANGES[item.change]} />
+                <span className="min-w-0 flex-1 break-all">{item.renamed_from ? `${item.renamed_from} → ${item.path}` : item.path}</span>
+                <span className="whitespace-nowrap text-muted">{formatBytes(item.size)}</span></li>
+            ))}
+          </ul>
+          {data.truncated && <p className="text-muted">{t('Elenco limitato ai primi 1000 file.')}</p>}
         </div>
       )}
-    </Modal>
+    </Loaded>
   )
 }
 
@@ -122,7 +105,11 @@ export function BackupDetail({ backup, user, owned }: { backup: Backup; user: Us
         <details><summary className="font-medium text-warn">{backup.client_errors.length} {t('file che il telefono non ha potuto leggere')}</summary>
           <ul className="mt-2 max-h-60 space-y-1 overflow-y-auto text-muted">{backup.client_errors.map((e) => <li key={e.path} className="break-all">{e.path}: {e.error}</li>)}</ul></details>
       )}
-      {comparing && <CompareDialog backup={backup} onClose={() => setComparing(false)} />}
+      {comparing && (
+        <Modal open wide onClose={() => setComparing(false)} title={`${t('Cosa è cambiato nel backup del')} ${formatDate(backup.started_at)}`}>
+          <CompareWith backup={backup}>{(other) => <Changes backup={backup} other={other} />}</CompareWith>
+        </Modal>
+      )}
     </div>
   )
 }

@@ -329,6 +329,40 @@ def test_09_restore_on_a_second_device(web: Web, phone: Agent, tmp_path: Path) -
     assert web.ok("GET", "/restores")[0]["status"] == "completed"
 
 
+def test_09_apps_and_messages_wait_for_the_person(web: Web, phone: Agent, tmp_path: Path) -> None:
+    write(tmp_path, {
+        "apks/org.example.a/7/base.apk": noise(5000, 3), "apks/org.example.b/1/base.apk": noise(5000, 4),
+        "data/messages/messages.json": b'{"messages": []}',
+    })  # fmt: skip
+    done = backup(web, phone, tmp_path)
+    restore = web.ok("POST", "/restores", json={
+        "backup_id": done["id"], "target_device_id": phone.state["device_id"],
+        "paths": ["apks/org.example.a", "data/messages/messages.json"],
+    })  # fmt: skip
+    path = f"/restores/{restore['id']}"
+    plan = phone.ok("GET", path)["files"]
+    assert [f["path"] for f in plan] == ["apks/org.example.a/7/base.apk", "data/messages/messages.json"]
+    installed = {"apps": [{"package": "org.example.a", "state": "installed"}]}
+    assert phone.call("POST", f"{path}/items", json=installed).status_code == 409  # Not received yet.
+    phone.ok("POST", f"{path}/report", json={
+        "restored": 0, "skipped": 0, "apps": [{"package": "org.example.a", "state": "waiting"}],
+        "messages": {"state": "waiting"},
+    })  # fmt: skip
+    assert "attendono una conferma" in web.ok("GET", "/notifications")["items"][0]["body"]
+    assert web.ok("GET", "/restores")[0]["report"]["apps"][0]["state"] == "waiting"
+
+    phone.ok("POST", f"{path}/items", json=installed)
+    unknown = {"apps": [{"package": "org.example.zzz", "state": "installed"}]}
+    phone.ok("POST", f"{path}/items", json=unknown)
+    imported = {"state": "imported", "imported": 3, "already_present": 2, "left_out": 1}
+    phone.ok("POST", f"{path}/items", json={"messages": imported})
+    report = web.ok("GET", "/restores")[0]["report"]
+    assert [(app["package"], app["state"]) for app in report["apps"]] == [("org.example.a", "installed")]
+    assert report["messages"] == {**imported, "detail": ""}
+    other = web.pair("Altro telefono")
+    assert other.call("POST", f"{path}/items", json=installed).status_code == 404
+
+
 def test_11_zip_and_browsing_after_the_phone_is_gone(web: Web, phone: Agent, tmp_path: Path) -> None:
     write(
         tmp_path,

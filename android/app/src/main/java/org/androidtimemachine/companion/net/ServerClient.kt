@@ -66,6 +66,9 @@ interface CompanionApi {
 
     @POST("api/device/v1/restores/{id}/report")
     suspend fun restoreReport(@Header("Authorization") auth: String, @Path("id") id: String, @Body body: RestoreReport): Response<ResponseBody>
+
+    @POST("api/device/v1/restores/{id}/items")
+    suspend fun restoreItems(@Header("Authorization") auth: String, @Path("id") id: String, @Body body: RestoreItems): Response<ResponseBody>
 }
 
 /** The server no longer accepts this phone: it was revoked or its session expired. */

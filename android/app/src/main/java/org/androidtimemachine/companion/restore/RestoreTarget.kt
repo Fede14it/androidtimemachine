@@ -13,7 +13,7 @@ class RestoreTarget(storage: File) {
         val relative = when (area) {
             "storage" -> rest
             // The original location cannot be written back directly, so these go to a visible folder.
-            "external", "data", "apks" -> "$FOLDER/$path"
+            "external", "data" -> "$FOLDER/$path"
             else -> return null
         }
         if (rest.isEmpty()) return null

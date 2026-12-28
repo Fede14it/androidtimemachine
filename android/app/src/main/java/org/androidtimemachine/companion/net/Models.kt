@@ -138,4 +138,27 @@ data class RestoreFile(
 )
 
 @Serializable
-data class RestoreReport(val restored: Int, val skipped: Int, val failed: List<ClientError>)
+data class RestoreReport(
+    val restored: Int,
+    val skipped: Int,
+    val failed: List<ClientError>,
+    val apps: List<RestoredApp>,
+    val messages: RestoredMessages?,
+)
+
+/** State is "waiting", "installed", "already_installed", "failed" or "discarded". */
+@Serializable
+data class RestoredApp(@SerialName("package") val name: String, val state: String, val detail: String = "")
+
+/** State is "waiting", "imported", "failed" or "discarded". */
+@Serializable
+data class RestoredMessages(
+    val state: String,
+    val imported: Int = 0,
+    @SerialName("already_present") val alreadyPresent: Int = 0,
+    @SerialName("left_out") val leftOut: Int = 0,
+    val detail: String = "",
+)
+
+@Serializable
+data class RestoreItems(val apps: List<RestoredApp> = emptyList(), val messages: RestoredMessages? = null)

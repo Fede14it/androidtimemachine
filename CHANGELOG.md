@@ -17,6 +17,8 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
   inattività, notifica di avvio e riepilogo nella dashboard.
 - Backup a tappe: un telefono con centinaia di gigabyte non richiede più il doppio dello spazio sul server.
 - Telefoni virtuali: scelta delle cartelle da copiare.
+- Confronto dei contatti tra due backup, con esportazione di quelli eliminati.
+- Reinstallazione delle app di un backup, con la conferma di Android, e importazione degli SMS sul telefono.
 
 ### Modificato
 
@@ -26,5 +28,6 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 
 ### Corretto
 
+- La pagina Timeline non si apriva con le versioni recenti di Chrome.
 - Un file letto mentre il server riordina i backup non risulta più danneggiato per errore.
 - Telefoni virtuali: dopo il ritorno a uno snapshot, se Android non risponde il collegamento viene ristabilito.

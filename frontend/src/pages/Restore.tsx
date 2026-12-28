@@ -6,12 +6,42 @@ import { Link, useLocation } from 'react-router'
 import { Badge, Button, Card, CardTitle, Checkbox, ErrorText, Field, Loaded, Page, Select, Table } from '@/components/ui'
 import { api, type Backup, type User } from '@/lib/api'
 import { formatBytes, formatDate } from '@/lib/format'
-import { RESTORE_STATUS } from '@/lib/labels'
+import { RESTORE_STATUS, type Tone } from '@/lib/labels'
 import { BackupPicker, useDevices, useSelection, WithBackup } from '@/lib/selection'
 
-type RestoreItem = { id: string; target_device_id: string; paths: string[]; status: string; created_at: string; report: { restored: number; skipped: number; failed: { path: string; error: string }[] } | null }
-const DATA_LABELS: Record<string, string> = { 'data/contacts': 'Contatti', 'data/calendar': 'Calendari' }
-type Listing = { folders: { name: string; path: string; file_count: number; size: number }[] }
+type RestoreItem = { id: string; target_device_id: string; paths: string[]; status: string; created_at: string; report: Report | null }
+type Report = {
+  restored: number; skipped: number; failed: { path: string; error: string }[]
+  apps?: { package: string; state: string; detail: string }[]
+  messages?: { state: string; imported: number; already_present: number; left_out: number; detail: string } | null
+}
+type Choice = { path: string; label: string; file_count: number; size: number }
+type Listing = { folders: { name: string; path: string; file_count: number; size: number }[]; files: { path: string; size: number }[] }
+const MESSAGES = 'data/messages/messages.json'
+const LABELS: Record<string, string> = { 'data/contacts': 'Contatti', 'data/calendar': 'Calendari', [MESSAGES]: 'SMS', apks: 'Applicazioni' }
+const pathLabel = (path: string) => LABELS[path] ?? (path.startsWith('apks/') ? path.slice(5) : path)
+const APP_STATE: Record<string, [string, Tone]> = {
+  waiting: ['Da confermare sul telefono', 'warn'], installed: ['Installata', 'good'], already_installed: ['Già presente', 'muted'],
+  failed: ['Non installata', 'bad'], discarded: ['Scartata', 'muted'],
+}
+const MESSAGES_STATE: Record<string, [string, Tone]> = {
+  waiting: ['Da confermare sul telefono', 'warn'], imported: ['Importati', 'good'], failed: ['Non importati', 'bad'], discarded: ['Scartati', 'muted'],
+}
+
+function Outcome({ report }: { report: Report }) {
+  const { t } = useTranslation()
+  const { apps = [], messages } = report
+  const files = report.restored + report.skipped + report.failed.length > 0 || (!apps.length && !messages)
+  return (
+    <div className="space-y-1">
+      {files && <p>{report.restored} {t('ripristinati')}, {report.skipped} {t('saltati')}</p>}
+      {report.failed.length > 0 && <details><summary className="text-bad">{report.failed.length} {t('non riusciti')}</summary>{report.failed.map((f) => <p key={f.path} className="break-all">{f.path}: {f.error}</p>)}</details>}
+      {apps.length > 0 && <details open={apps.length < 6}><summary>{t('App')}: {apps.filter((a) => a.state === 'installed').length} {t('installate su')} {apps.length}</summary>
+        {apps.map((a) => <p key={a.package} className="mt-1 break-all"><Badge value={APP_STATE[a.state]} /> {a.package}{a.detail && `: ${a.detail}`}</p>)}</details>}
+      {messages && <p>SMS: <Badge value={MESSAGES_STATE[messages.state]} /> {messages.state === 'imported' && `${messages.imported} ${t('importati')}, ${messages.already_present} ${t('già presenti')}, ${messages.left_out} ${t('non importabili')}`}{messages.detail && ` ${messages.detail}`}</p>}
+    </div>
+  )
+}
 
 function Wizard({ backup, initial }: { backup: Backup; initial: string[] }) {
   const { t } = useTranslation()
@@ -24,8 +54,16 @@ function Wizard({ backup, initial }: { backup: Backup; initial: string[] }) {
   const target = chosen || targets[0]?.id || ''
   const folders = useQuery({
     queryKey: ['restore-folders', backup.id],
-    queryFn: async () => (await Promise.all(['storage', 'external', 'data'].map((p) => api<Listing>(`/backups/${backup.id}/files?path=${p}`)))).flatMap((l) => l.folders)
-      .filter((f) => !f.path.startsWith('data/') || f.path === 'data/contacts' || f.path === 'data/calendar'),
+    queryFn: async (): Promise<Choice[]> => {
+      const list = (path: string) => api<Listing>(`/backups/${backup.id}/files?path=${path}`)
+      const [root, messages, ...parents] = await Promise.all(['', 'data/messages', 'storage', 'external', 'data'].map(list))
+      const folders = parents.flatMap((parent) => parent.folders).filter((f) => !f.path.startsWith('data/') || f.path in LABELS)
+      return [
+        ...folders.map((f) => ({ ...f, label: LABELS[f.path] ?? f.name })),
+        ...messages!.files.filter((f) => f.path === MESSAGES).map((f) => ({ ...f, label: 'SMS', file_count: 1 })),
+        ...root!.folders.filter((f) => f.path === 'apks').map((f) => ({ ...f, label: 'Applicazioni' })),
+      ]
+    },
   })
   const create = useMutation({
     mutationFn: () => api('/restores', 'POST', { backup_id: backup.id, target_device_id: target, paths: [...paths], conflict_policy: policy }),
@@ -38,8 +76,10 @@ function Wizard({ backup, initial }: { backup: Backup; initial: string[] }) {
     <Card className="space-y-5">
       <Field label={t('1. Telefono di destinazione')}><Select value={target} onChange={(e) => setChosen(e.target.value)}>{targets.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
       <fieldset><legend className="mb-2 text-sm font-medium">{t('2. Cosa ripristinare')}</legend>
-        <Loaded query={folders}>{(list) => <div className="grid gap-2 sm:grid-cols-2">{list.map((f) => <Checkbox key={f.path} label={`${DATA_LABELS[f.path] ?? f.name} (${f.file_count} file, ${formatBytes(f.size)})`} checked={paths.has(f.path)} onChange={() => toggle(f.path)} />)}{extra.map((p) => <Checkbox key={p} label={p} checked onChange={() => toggle(p)} />)}</div>}</Loaded>
-        <p className="mt-2 text-xs text-muted">{t('Per scegliere singoli file, selezionali in')} <Link className="underline" to={`/files?device=${backup.device_id}&backup=${backup.id}`}>{t('Esplora file')}</Link>.</p>
+        <Loaded query={folders}>{(list) => <div className="grid gap-2 sm:grid-cols-2">{list.map((f) => <Checkbox key={f.path} label={`${t(f.label)} (${f.file_count} file, ${formatBytes(f.size)})`} checked={paths.has(f.path)} onChange={() => toggle(f.path)} />)}{extra.map((p) => <Checkbox key={p} label={pathLabel(p)} checked onChange={() => toggle(p)} />)}</div>}</Loaded>
+        <p className="mt-2 text-xs text-muted">{t('Per scegliere singoli file, selezionali in')} <Link className="underline" to={`/files?device=${backup.device_id}&backup=${backup.id}`}>{t('Esplora file')}</Link>{t(', e le singole app in')} <Link className="underline" to={`/apps?device=${backup.device_id}&backup=${backup.id}`}>{t('Applicazioni')}</Link>.</p>
+        {[...paths].some((p) => p === 'apks' || p.startsWith('apks/')) && <p className="mt-2 rounded-lg bg-raised px-3 py-2 text-sm">{t('Android chiederà conferma sul telefono per ogni app. Le app tornano senza accessi, chat e impostazioni.')}</p>}
+        {paths.has(MESSAGES) && <p className="mt-2 rounded-lg bg-raised px-3 py-2 text-sm">{t('Per importare gli SMS, l’app deve diventare per pochi minuti quella predefinita per i messaggi. Gli MMS restano consultabili nel backup.')}</p>}
       </fieldset>
       <Field label={t('3. Se un file esiste già ed è diverso')}><Select value={policy} onChange={(e) => setPolicy(e.target.value)}><option value="rename">{t('Conserva entrambi, rinominando quello ripristinato')}</option><option value="skip">{t('Lascia quello sul telefono')}</option><option value="overwrite">{t('Sostituisci quello sul telefono')}</option></Select></Field>
       {policy === 'overwrite' && <p className="rounded-lg bg-warn/10 px-3 py-2 text-sm text-warn">{t('I file diversi già presenti sul telefono andranno persi.')}</p>}
@@ -59,13 +99,13 @@ export default function Restore({ user }: { user: User }) {
   const restores = useQuery({ queryKey: ['restores'], queryFn: () => api<RestoreItem[]>('/restores'), refetchInterval: 10_000 })
   const cancel = useMutation({ mutationFn: (id: string) => api(`/restores/${id}/cancel`, 'POST'), onSuccess: () => client.invalidateQueries({ queryKey: ['restores'] }) })
   return (
-    <Page title={t('Ripristino')} description={t('Invia i file di un backup a un telefono associato. Il telefono verifica ogni file e non sovrascrive nulla senza il tuo consenso.')} action={<BackupPicker selection={selection} />}>
+    <Page title={t('Ripristino')} description={t('Invia file, app e SMS di un backup a un telefono associato. Il telefono verifica ogni file e non sovrascrive nulla senza il tuo consenso.')} action={<BackupPicker selection={selection} />}>
       {user.role !== 'readonly' && <WithBackup selection={selection}>{(b) => <Wizard key={b.id} backup={b} initial={initial} />}</WithBackup>}
       <Card><CardTitle>{t('Richieste')}</CardTitle><ErrorText error={cancel.error} />
         <Loaded query={restores}>{(list) => !list.length ? <p className="text-sm text-muted">{t('Nessun ripristino richiesto.')}</p> : (
           <Table head={['Data', 'Telefono', 'Selezione', 'Stato', 'Esito', ''].map((h) => t(h))}>{list.map((r) => (
-            <tr key={r.id}><td className="whitespace-nowrap">{formatDate(r.created_at)}</td><td>{devices.data?.find((d) => d.id === r.target_device_id)?.name}</td><td className="max-w-72 break-all">{r.paths.slice(0, 3).join(', ')}{r.paths.length > 3 && ` +${r.paths.length - 3}`}</td><td><Badge value={RESTORE_STATUS[r.status]} /></td>
-              <td>{r.report ? <>{r.report.restored} {t('ripristinati')}, {r.report.skipped} {t('saltati')}{r.report.failed.length > 0 && <details><summary className="text-bad">{r.report.failed.length} {t('non riusciti')}</summary>{r.report.failed.map((f) => <p key={f.path} className="break-all">{f.path}: {f.error}</p>)}</details>}</> : '—'}</td>
+            <tr key={r.id}><td className="whitespace-nowrap">{formatDate(r.created_at)}</td><td>{devices.data?.find((d) => d.id === r.target_device_id)?.name}</td><td className="max-w-72 break-all">{r.paths.slice(0, 3).map((p) => t(pathLabel(p))).join(', ')}{r.paths.length > 3 && ` +${r.paths.length - 3}`}</td><td><Badge value={RESTORE_STATUS[r.status]} /></td>
+              <td>{r.report ? <Outcome report={r.report} /> : '—'}</td>
               <td>{['pending', 'running'].includes(r.status) && user.role !== 'readonly' && <Button size="sm" variant="ghost" onClick={() => cancel.mutate(r.id)}>{t('Annulla')}</Button>}</td></tr>
           ))}</Table>
         )}</Loaded></Card>
