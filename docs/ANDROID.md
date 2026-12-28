@@ -86,6 +86,8 @@ un'altra, l'app ti ricorda di sceglierla di nuovo.
 
 - I messaggi già presenti vengono riconosciuti: ripetere l'importazione non crea doppioni.
 - Gli MMS e le bozze restano consultabili nel backup. I messaggi mai partiti tornano come «non inviati», così non partono ora.
+- Tra i permessi dell'app compare anche l'invio di SMS: Android 15 lo pretende da un'app per i messaggi. Android Time
+  Machine non invia SMS.
 - Durante l'importazione gli SMS in arrivo vengono salvati e notificati. Un MMS in arrivo andrebbe perso: l'app avvisa.
 
 ## Applicazioni di terze parti
