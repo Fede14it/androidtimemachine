@@ -18,7 +18,9 @@ approva il telefono nella stessa pagina. Se la fotocamera non è disponibile, in
 
 ## Permessi
 
-L'app chiede solo ciò che serve ai contenuti scelti nella pagina **Pianificazioni** della dashboard.
+L'app elenca tutti i permessi e segnala quelli che non servono ai contenuti scelti nella pagina **Pianificazioni** della
+dashboard. Ognuno si può concedere in qualsiasi momento. Se dopo un rifiuto Android non mostra più la richiesta, il
+pulsante apre le impostazioni dell'app; da lì si possono anche togliere i permessi già concessi.
 
 | Permesso | Perché |
 | --- | --- |
@@ -32,6 +34,8 @@ L'app chiede solo ciò che serve ai contenuti scelti nella pagina **Pianificazio
 
 Per SMS e chiamate Android può non mostrare la richiesta. In quel caso: **Impostazioni → Applicazioni → Android
 Time Machine → ⋮ → Consenti impostazioni con restrizioni**, poi riprova.
+
+Nella pagina **Dispositivi** i permessi che i contenuti scelti non richiedono sono indicati con **Non serve**.
 
 Un permesso mancante non blocca il backup: la categoria viene esclusa e la dashboard ne mostra il motivo.
 

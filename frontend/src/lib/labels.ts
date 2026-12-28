@@ -50,6 +50,13 @@ export const PERMISSIONS: Record<string, string> = {
   all_files: 'Accesso a tutti i file', contacts: 'Contatti', calendar: 'Calendario', sms: 'SMS',
   call_log: 'Registro chiamate', notifications: 'Notifiche', battery_unrestricted: 'Batteria senza restrizioni',
 }
+/** The content that needs each permission. The app asks for these only when that content is chosen. */
+const NEEDED_BY: Record<string, string> = { contacts: 'contacts', calendar: 'calendar', sms: 'messages', call_log: 'call_log' }
+export const permissionBadge = (key: string, granted: boolean, chosen: string[]): [string, Tone] => {
+  const content = NEEDED_BY[key]
+  if (granted) return ['Concesso', 'good']
+  return content && !chosen.includes(content) ? ['Non serve', 'muted'] : ['Non concesso', 'warn']
+}
 export const VIRTUAL_STATUS: Record<string, [string, Tone]> = {
   creating: ['Creazione', 'info'], starting: ['Avvio di Android', 'info'], recovering: ['Recupero dei dati', 'info'],
   running: ['Acceso', 'good'], stopping: ['Spegnimento', 'info'], stopped: ['Spento', 'muted'],

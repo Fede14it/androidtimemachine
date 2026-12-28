@@ -31,4 +31,6 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 
 - La pagina Timeline non si apriva con le versioni recenti di Chrome.
 - Un file letto mentre il server riordina i backup non risulta più danneggiato per errore.
+- App: tutti i permessi sono visibili e si possono concedere in ogni momento, anche dopo un rifiuto.
+- Dispositivi: un permesso che i contenuti scelti non richiedono è indicato come «Non serve» e non più come mancante.
 - Telefoni virtuali: dopo il ritorno a uno snapshot, se Android non risponde il collegamento viene ristabilito.
