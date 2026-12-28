@@ -130,7 +130,7 @@ def tap(phone: Phone, *labels: str, seconds: int = 60, scroll: bool = False, bes
 
 def sms_holder(phone: Phone) -> str:
     # The command that answers directly does not exist on Android 12.
-    found = re.search(r"name=android\.app\.role\.SMS\s+holders=(\S+)", phone.shell("dumpsys", "role"))
+    found = re.search(r"name=android\.app\.role\.SMS\s[^}]*?holders=(\S+)", phone.shell("dumpsys", "role"))
     return found[1] if found else ""
 
 
