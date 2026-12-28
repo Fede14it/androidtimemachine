@@ -220,6 +220,17 @@ def pair_wireless_debugging(phone: Phone) -> None:
         time.sleep(1)
     assert code, "the phone did not show a pairing code"
     phone.shell("cmd", "statusbar", "expand-notifications")
+    title = 'text="Codice del debug wireless"'
+    for _ in range(30):
+        if title in (shade := screen(phone)):
+            break
+        time.sleep(1)
+    else:
+        raise SystemExit(f"the notification for the code is missing:\n{shade}")
+    # Below other notifications it is folded, and its button appears by unfolding it.
+    if 'text="Scrivi il codice"' not in shade:
+        unfold = next(node for node in shade.split(title)[1].split("<node") if 'content-desc="Expand"' in node)
+        phone.shell("input", "tap", *bounds_centre(unfold))
     tap(phone, "Scrivi il codice")
     time.sleep(2)
     phone.shell("input", "text", code[1])
