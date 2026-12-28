@@ -38,6 +38,8 @@ In tutti i casi i file ripristinati sono stati confrontati con gli originali tra
 | Docker Compose | Avvio da zero, controlli di salute, copia e ricostruzione |
 | Copia esterna | Cartella locale. Lo script rifiuta di sovrascrivere un'installazione esistente |
 | App | Test unitari di formati, cartelle, esclusioni, percorsi e pianificazione; lint di Android |
+| App, backup avviato a mano da Android 14 | Android 15 virtuale: backup in 3 tappe, ripresa da sola dopo l'interruzione di Android, annullamento, server spento per 10 secondi durante l'invio e accesso scaduto senza interruzioni. La durata oltre le 6 ore non è provata |
+| Quantità di dati | Client di riferimento con 4 invii insieme: 64.015 file e 24 GB in 7 tappe da 3 GB, con un video da 6 GB. Area di lavoro al massimo di 8,2 GB: una tappa più il file più grande |
 
 ## Prova su un telefono vero
 
@@ -62,7 +64,7 @@ lavoro.
 | Prova | Cosa serve |
 | --- | --- |
 | App su Galaxy S26 Ultra: permessi con restrizioni, sospensione di One UI, versione di One UI letta | Il telefono |
-| Primo backup di centinaia di gigabyte e limite di 6 ore al giorno | Il telefono |
+| Primo backup di centinaia di gigabyte, oltre le 6 ore | Il telefono |
 | Lettura del codice QR con la fotocamera | Un telefono |
 | Partenza dei backup automatici durante la notte, con Doze reale | Il telefono, per alcuni giorni |
 | Accesso con Authentik e passaggio da Nginx Proxy Manager | Quelle installazioni |

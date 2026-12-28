@@ -36,6 +36,7 @@ data class RefreshRequest(@SerialName("refresh_token") val refreshToken: String)
 @Serializable
 data class Tokens(
     @SerialName("access_token") val accessToken: String,
+    @SerialName("expires_in") val expiresInSeconds: Long,
     @SerialName("refresh_token") val refreshToken: String,
 )
 

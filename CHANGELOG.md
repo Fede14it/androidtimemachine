@@ -23,12 +23,14 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 
 ### Modificato
 
+- Da Android 14 il backup avviato a mano può durare fino a 12 ore di seguito invece di 6 al giorno.
 - L'app invia fino a quattro file insieme e legge i successivi nel frattempo: con molti file piccoli
   il primo backup dura molto meno.
 - Il backup avviato a mano rispetta «solo Wi-Fi», e le interruzioni di Android non esauriscono i tentativi.
 
 ### Corretto
 
+- Il backup non si interrompe più quando scade l'accesso dell'app o la rete manca per pochi secondi.
 - La pagina Timeline non si apriva con le versioni recenti di Chrome.
 - Un file letto mentre il server riordina i backup non risulta più danneggiato per errore.
 - Telefoni virtuali: dopo il ritorno a uno snapshot, se Android non risponde il collegamento viene ristabilito.

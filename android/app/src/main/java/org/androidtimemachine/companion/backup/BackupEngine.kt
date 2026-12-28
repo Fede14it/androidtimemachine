@@ -25,6 +25,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.androidtimemachine.companion.CompanionApp
 import org.androidtimemachine.companion.R
 import org.androidtimemachine.companion.data.FileHash
+import org.androidtimemachine.companion.net.BackupState
 import org.androidtimemachine.companion.net.CategoryState
 import org.androidtimemachine.companion.net.ClientError
 import org.androidtimemachine.companion.net.CommitRequest
@@ -91,7 +92,7 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
         val states = categories()
         val active = states.filter { it.included }.mapNotNull { Category.of(it.category) }.toSet()
         val backup = try {
-            app.server.call { auth -> start(auth, StartRequest(trigger, states)) }
+            persistently { app.server.call { auth -> start(auth, StartRequest(trigger, states)) } }
         } catch (error: HttpException) {
             throw if (error.code() == 409) NotNowException(R.string.wait_server) else error
         }
@@ -116,18 +117,31 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
             }
             true
         }
-        app.server.call { auth ->
-            val answer = commit(auth, backup.backupId, CommitRequest(files.get(), errors.first(MAX_ERRORS), partial = !complete))
-            if (!answer.isSuccessful) throw HttpException(answer)
-        }
+        commit(backup.backupId, CommitRequest(files.get(), errors.first(MAX_ERRORS), partial = !complete))
         if (!complete) awaitArchived(backup.backupId)
         return complete
     }
 
+    private suspend fun commit(backupId: String, request: CommitRequest) {
+        try {
+            persistently {
+                app.server.call { auth ->
+                    val answer = commit(auth, backupId, request)
+                    if (!answer.isSuccessful) throw HttpException(answer)
+                }
+            }
+        } catch (error: HttpException) {
+            // Refused as already done, if the answer to an earlier attempt was lost.
+            if (error.code() != 409 || state(backupId).status !in COMMITTED) throw error
+        }
+    }
+
+    private suspend fun state(backupId: String): BackupState = persistently { app.server.call { auth -> backup(auth, backupId) } }
+
     private suspend fun awaitArchived(backupId: String) {
         while (true) {
             report(Progress(files.get(), sentBytes, archiving = true))
-            val state = app.server.call { auth -> backup(auth, backupId) }
+            val state = state(backupId)
             if (state.status == "published") return
             if (state.status == "failed") throw IOException(state.error)
             delay(ARCHIVE_POLL_MS)
@@ -250,7 +264,19 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
     }
 
     private suspend fun announce(backupId: String, entries: List<FileEntry>): UploadPlan =
-        app.server.call { auth -> announce(auth, backupId, EntriesRequest(entries)) }
+        persistently { app.server.call { auth -> announce(auth, backupId, EntriesRequest(entries)) } }
+
+    /** A short loss of the network should not cost a new reading of the whole phone. */
+    private suspend fun <T> persistently(request: suspend () -> T): T {
+        for (wait in RETRY_WAITS_MS) {
+            try {
+                return request()
+            } catch (_: IOException) {
+                delay(wait)
+            }
+        }
+        return request()
+    }
 
     /** A file that changes while it is read is read again, then given up on and reported. */
     private suspend fun uploadOrReport(
@@ -289,7 +315,7 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
                 val body = buffer.toRequestBody(BINARY, 0, length)
                 val checksum = hex(MessageDigest.getInstance("SHA-256").apply { update(buffer, 0, length) }.digest())
                 val result = try {
-                    app.server.call { auth -> upload(auth, backupId, entry.sha256, offset, checksum, body) }
+                    persistently { app.server.call { auth -> upload(auth, backupId, entry.sha256, offset, checksum, body) } }
                 } catch (error: HttpException) {
                     if (error.code() != 409) throw error
                     // An earlier answer was lost: ask again from where the server really is.
@@ -404,6 +430,8 @@ class BackupEngine(private val app: CompanionApp, private val policy: Policy, pr
         private const val CHUNK_BYTES = 8 * 1024 * 1024
         private const val SLOW_CHUNK_BYTES = 256 * 1024
         private const val ARCHIVE_POLL_MS = 5_000L
+        private val COMMITTED = setOf("queued", "processing", "published")
+        private val RETRY_WAITS_MS = listOf(1_000L, 5_000L, 15_000L, 30_000L)
         private const val MAX_ERRORS = 5000
         private const val MAX_MESSAGE = 200
         private val BINARY = "application/octet-stream".toMediaType()
