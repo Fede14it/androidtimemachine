@@ -115,8 +115,12 @@ class ResticRepository:
     def _dump(self, *args: str) -> Iterator[IO[bytes]]:
         # A file and not a pipe for stderr: a full pipe that nobody reads would block restic.
         with tempfile.TemporaryFile() as errors:
+            # Quiet, or the notice that it is waiting for a lock would end up inside the file.
             process = subprocess.Popen(
-                self._command(*args), env=self._environment(), stdout=subprocess.PIPE, stderr=errors
+                self._command("--quiet", *args),
+                env=self._environment(),
+                stdout=subprocess.PIPE,
+                stderr=errors,
             )
             assert process.stdout is not None  # noqa: S101
             try:

@@ -23,3 +23,7 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 - L'app invia fino a quattro file insieme e legge i successivi nel frattempo: con molti file piccoli
   il primo backup dura molto meno.
 - Il backup avviato a mano rispetta «solo Wi-Fi», e le interruzioni di Android non esauriscono i tentativi.
+
+### Corretto
+
+- Un file letto mentre il server riordina i backup non risulta più danneggiato per errore.
