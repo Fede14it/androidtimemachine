@@ -126,7 +126,12 @@ data class RestorePlan(
     @SerialName("conflict_policy") val conflictPolicy: String,
     @SerialName("total_bytes") val totalBytes: Long,
     val files: List<RestoreFile>,
+    @SerialName("play_apps") val playApps: List<PlayApp> = emptyList(),
 )
+
+/** An application of the backup to reinstall from the Play Store: nothing of it is downloaded from the server. */
+@Serializable
+data class PlayApp(@SerialName("package") val name: String, val label: String)
 
 @Serializable
 data class RestoreFile(
@@ -146,9 +151,14 @@ data class RestoreReport(
     val messages: RestoredMessages?,
 )
 
-/** State is "waiting", "installed", "already_installed", "failed" or "discarded". */
+/** State is "waiting", "installed", "already_installed", "failed" or "discarded"; source is "backup" or "play". */
 @Serializable
-data class RestoredApp(@SerialName("package") val name: String, val state: String, val detail: String = "")
+data class RestoredApp(
+    @SerialName("package") val name: String,
+    val state: String,
+    val detail: String = "",
+    val source: String = "backup",
+)
 
 /** State is "waiting", "imported", "failed" or "discarded". */
 @Serializable

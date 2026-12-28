@@ -21,6 +21,7 @@ from atm.parsers.whatsapp import parse_chat
 
 router = APIRouter(prefix="/api/v1", tags=["data"])
 
+PLAY_STORE = "com.android.vending"
 MAX_CHAT_BYTES = 100 * 1024 * 1024
 
 
@@ -142,9 +143,13 @@ def calls(backup: PublishedBackup, db: Db) -> dict[str, Any]:
     return {**_state(backup, "call_log"), "file_id": file_id, "total": len(items), "items": items[:5000]}
 
 
+def load_inventory(db: Session, backup: Backup) -> tuple[list[dict[str, Any]] | None, int | None]:
+    return _load(db, backup, paths.INVENTORY, lambda raw: json.loads(raw)["apps"])
+
+
 @router.get("/backups/{backup_id}/apps")
 def apps(backup: PublishedBackup, db: Db) -> dict[str, Any]:
-    parsed, file_id = _load(db, backup, paths.INVENTORY, lambda raw: json.loads(raw)["apps"])
+    parsed, file_id = load_inventory(db, backup)
     packages: dict[str, int] = {}
     for path, size in db.execute(
         select(FileVersion.path, FileVersion.size).where(
@@ -160,6 +165,7 @@ def apps(backup: PublishedBackup, db: Db) -> dict[str, Any]:
             {
                 **app,
                 "apk_available": app["package"] in packages,
+                "from_play_store": app.get("installer") == PLAY_STORE,
                 "apk_bytes": packages.get(app["package"], 0),
                 # A normal app cannot read another app's private data, whatever permission it holds.
                 "private_data_available": False,

@@ -52,6 +52,7 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
                 if (installed) present += name
                 !installed
             }
+            val (inPlace, toInstall) = plan.playApps.partition { installer.installedVersion(it.name) != null }
             val missing = files.filter { destination(restoreId, it.path)?.length() != it.size }.sumOf { it.size }
             // Android copies an application before it installs it.
             val copy = files.groupBy { appOf(it.path)?.first }.filterKeys { it != null }.values.maxOfOrNull { app -> app.sumOf { it.size } } ?: 0
@@ -79,10 +80,13 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
             }
             val broken = failed.mapNotNull { appOf(it.path)?.first }.toSet()
             for (file in files) if (appOf(file.path)?.first in broken) destination(restoreId, file.path)?.delete()
+            if (toInstall.isNotEmpty()) app.staging.keepStoreApps(restoreId, toInstall)
             app.staging.publish(restoreId)
             val apps = present.map { RestoredApp(it, "already_installed") } +
                 files.mapNotNull { appOf(it.path)?.first }.distinct()
-                    .map { if (it in broken) RestoredApp(it, "failed", "pacchetto non ricevuto") else RestoredApp(it, "waiting") }
+                    .map { if (it in broken) RestoredApp(it, "failed", "pacchetto non ricevuto") else RestoredApp(it, "waiting") } +
+                inPlace.map { RestoredApp(it.name, "already_installed", source = PlayStore.SOURCE) } +
+                toInstall.map { RestoredApp(it.name, "waiting", source = PlayStore.SOURCE) }
             val messages = files.find { it.path == Staging.MESSAGES }?.let { file ->
                 if (failed.any { it.path == file.path }) RestoredMessages("failed", detail = "file non ricevuto") else RestoredMessages("waiting")
             }

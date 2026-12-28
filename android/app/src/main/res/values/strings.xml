@@ -84,6 +84,14 @@
     <string name="apps_discard">Scarta</string>
     <string name="apps_installing">Installazione di %1$s</string>
 
+    <string name="store_title">App dal Play Store</string>
+    <string name="store_help">Si apre una scheda alla volta: tocca Installa e torna qui per la prossima, senza aspettare che finisca. Le app tornano senza accessi, chat e impostazioni.</string>
+    <string name="store_missing">Su questo dispositivo non c’è il Play Store. Nella dashboard scegli gli APK del backup.</string>
+    <string name="store_next">Apri la prossima: %1$s</string>
+    <string name="store_open">Apri</string>
+    <string name="store_opened">Già aperta, non ancora installata</string>
+    <string name="store_unavailable">Non c’è</string>
+
     <string name="sms_title">SMS da importare</string>
     <string name="sms_help">Android lo permette solo all’app predefinita per i messaggi. Tocca Importa e scegli questa app: al termine torna da sola quella del telefono. Per quei minuti non puoi inviare SMS, e un MMS in arrivo andrebbe perso.</string>
     <string name="sms_import">Importa</string>
