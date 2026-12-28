@@ -11,6 +11,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import quote
 
@@ -299,3 +300,29 @@ def test_the_service_deletes_expired_phones(service: None, tmp_path: Path) -> No
         asyncio.run(asyncio.wait_for(orchestrator.watch(), 0.3))
     assert not orchestrator.PHONES and not phone.folder.exists()
     assert web.ok("GET", "/virtual")["phones"][0]["status"] == "missing"
+
+
+def test_adb_is_restarted_when_a_loaded_snapshot_does_not_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    phone = orchestrator.Phone(tmp_path, {"id": "x"})
+    commands: list[str] = []
+
+    async def run(*command: str, **_: Any) -> str:
+        commands.append(command[-1])
+        if command[-1].startswith("getprop"):
+            if "kill-server" not in commands:
+                raise TimeoutError
+            return "1\r"
+        return "OK"
+
+    async def pause(_: float) -> None:
+        pass
+
+    monkeypatch.setattr(orchestrator, "run", run)
+    monkeypatch.setattr(orchestrator.asyncio, "sleep", pause)
+    monkeypatch.setattr(phone, "inside", lambda *command: list(command))
+    phone.emulator = SimpleNamespace(returncode=None)  # type: ignore[assignment]
+    asyncio.run(phone.snapshot("load", "prima"))
+    probe = "getprop sys.boot_completed"
+    assert commands[:4] == ["prima", probe, "kill-server", probe]

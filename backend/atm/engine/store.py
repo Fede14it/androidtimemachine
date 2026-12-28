@@ -207,7 +207,11 @@ def materialize(db: Session, version: FileVersion) -> Path:
         with _exclusive(cache / "locks" / version.sha256[:2]):
             if not target.exists():
                 evict_cache(reserve=version.size)
-                extract(db, version, target)
+                try:
+                    extract(db, version, target)
+                except CorruptContentError as exc:
+                    log.error("%s", exc)  # The user only sees that the copy is damaged.
+                    raise
     os.utime(target)
     return target
 

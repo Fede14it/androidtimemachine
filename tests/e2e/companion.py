@@ -115,7 +115,9 @@ def tap(phone: Phone, *labels: str, seconds: int = 60, scroll: bool = False, bes
     while time.monotonic() < deadline:
         seen = screen(phone)
         for label in labels if beside.lower() in seen.lower() else ():
-            pattern = rf'text="{re.escape(label)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+            pattern = (
+                rf'text="{re.escape(label)}"[^>]*enabled="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+            )
             if found := re.search(pattern, seen, re.IGNORECASE):
                 left, top, right, bottom = map(int, found.groups())
                 phone.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
@@ -128,7 +130,7 @@ def tap(phone: Phone, *labels: str, seconds: int = 60, scroll: bool = False, bes
 
 def sms_holder(phone: Phone) -> str:
     # The command that answers directly does not exist on Android 12.
-    found = re.search(r"name=android\.app\.role\.SMS\s+holders=(\S+)", phone.shell("dumpsys", "role"))
+    found = re.search(r"name=android\.app\.role\.SMS\s[^}]*?holders=(\S+)", phone.shell("dumpsys", "role"))
     return found[1] if found else ""
 
 
@@ -160,7 +162,16 @@ def restore_apps_and_messages(server: Server, phone: Phone, device: str, backup:
             if probe():
                 return
             time.sleep(1)
-        raise SystemExit(f"{message}: {report()}")
+        texts = re.findall(r'text="([^"]+)"', screen(phone))
+        log = phone.adb("logcat", "-d", "-t", "3000", check=False)
+        ours = [
+            line
+            for line in log.splitlines()
+            if re.search(r"WM-|timemachine|role|AndroidRuntime", line, re.IGNORECASE)
+        ]
+        raise SystemExit(
+            "\n".join([f"{message}: {report()}", f"SMS: {sms_holder(phone)}", str(texts), *ours[-150:]])
+        )
 
     tap(phone, "Ripristina")
     until(lambda: bool(report()), "the restore did not end")

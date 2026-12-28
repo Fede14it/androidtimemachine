@@ -30,7 +30,8 @@ object TemporarySmsApp {
         SmsReceiver::class.java, MmsReceiver::class.java, QuickReplyService::class.java, ComposeActivity::class.java,
     )
 
-    fun isDefault(context: Context) = Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+    // Not Telephony.Sms.getDefaultSmsPackage: it answers "none" when Android has yet to give the permissions of the role.
+    fun isDefault(context: Context) = context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
 
     private fun switchParts(context: Context, state: Int) {
         for (part in parts) {
@@ -65,7 +66,7 @@ object TemporarySmsApp {
     fun appToChooseAgain(app: CompanionApp): String? {
         val previous = app.preferences.previousSmsApp ?: return null
         val current = Telephony.Sms.getDefaultSmsPackage(app)
-        if (current == app.packageName) return null  // Still importing: the place is given back at the end.
+        if (isDefault(app)) return null  // Still importing: the place is given back at the end.
         val label = runCatching { app.packageManager.run { getApplicationInfo(previous, 0).loadLabel(this).toString() } }.getOrNull()
         if (label == null || current == previous) {
             app.preferences.previousSmsApp = null

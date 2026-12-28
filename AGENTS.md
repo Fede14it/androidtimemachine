@@ -48,5 +48,7 @@ Le prove con l'emulatore richiedono KVM; la sequenza esatta è in `.github/workf
   restic devono coincidere con quelli attesi; altrimenti lo snapshot viene scartato e il backup fallisce.
 - **Versioni dei file** (`FileVersion`): una riga vale per l'intervallo `first_seq..last_seq`; `NULL` significa
   «presente nell'ultimo backup».
+- **Letture con restic** (`engine/restic.py`): `dump` gira con `--quiet`; senza, l'avviso di attesa di un lock
+  finisce dentro il contenuto letto.
 - **Un solo processo API**: i blocchi di un file sono messi in fila con lock in memoria (`api/companion.py`).
 - **Formati condivisi** tra app e server: `docs/BACKUP_FORMAT.md`. Cambiarli richiede di aggiornare entrambi.
