@@ -77,7 +77,7 @@
     <string name="restore_no_space">Spazio insufficiente sul telefono</string>
     <string name="restore_ready">Un ripristino attende la tua conferma</string>
     <string name="import_contacts">Importa i contatti ripristinati</string>
-    <string name="restore_confirm">App o messaggi del backup attendono la tua conferma</string>
+    <string name="restore_confirm">App, messaggi o chat del backup attendono un tuo passaggio</string>
 
     <string name="apps_title">App da reinstallare</string>
     <string name="apps_help">Android ti chiede conferma per ogni app. Tornano senza accessi, chat e impostazioni.</string>
@@ -126,6 +126,16 @@
     <string name="store_open">Apri</string>
     <string name="store_opened">Già aperta, non ancora installata</string>
     <string name="store_unavailable">Non c’è</string>
+
+    <string name="chats_title">Chat di %1$s da riaprire</string>
+    <string name="chats_install">La copia cifrata delle chat è al suo posto. Ora installa %1$s e segui questi passi.</string>
+    <string name="chats_installed">La copia cifrata delle chat è al suo posto. %1$s la cerca solo alla prima configurazione: se qui è già in uso con le sue chat, non disinstallarlo senza un backup, perché le perderesti insieme alla copia.</string>
+    <string name="chats_steps">1. Apri l’app e verifica lo stesso numero di prima. Da quel momento smette di funzionare sul telefono precedente.\n2. Concedi l’accesso ai contatti, alle foto e ai file.\n3. Se propone un backup di Google, controlla la data: per usare la copia del telefono salta quel passaggio.\n4. Quando propone la copia sul telefono, controlla la data e tocca Ripristina. Se le chat erano protette da password, passkey o chiave, ti verrà chiesta: inseriscila solo lì.</string>
+    <string name="chats_not_found">Se cerca solo su Google, attiva la modalità aereo dopo la verifica del numero e riattiva la rete quando trova la copia. WhatsApp non garantisce questo recupero: se hai ancora il vecchio telefono, usa “Trasferisci chat”.</string>
+    <string name="chats_missing">La copia delle chat non è più sul telefono: disinstallare %1$s la cancella. Ripeti il ripristino dalla dashboard, poi installalo.</string>
+    <string name="chats_store">Installa %1$s</string>
+    <string name="chats_open">Apri %1$s</string>
+    <string name="chats_done">Ho finito</string>
 
     <string name="sms_title">SMS da importare</string>
     <string name="sms_help">Android lo permette solo all’app predefinita per i messaggi. Tocca Importa e scegli questa app: al termine torna da sola quella del telefono. Per quei minuti non puoi inviare SMS, e un MMS in arrivo andrebbe perso.</string>

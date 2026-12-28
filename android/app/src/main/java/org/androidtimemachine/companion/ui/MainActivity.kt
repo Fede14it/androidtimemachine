@@ -196,6 +196,7 @@ private fun Ready(model: MainViewModel, state: UiState, visits: Int) {
         }
     }
     if (state.storeApps.isNotEmpty()) StoreApps(model, state.storeApps)
+    for (chats in state.chats) Chats(chats, onDone = { model.chatsReopened(chats.name) })
     if (state.messages.isNotEmpty()) RestoredSms(model, state.messages, enabled = progress == null)
     state.smsAppToChoose?.let { name ->
         Section(stringResource(R.string.sms_give_back_title)) {
@@ -361,6 +362,28 @@ private fun StoreApps(model: MainViewModel, apps: List<StoreApp>) {
                 }
             }
         }
+    }
+}
+
+/** WhatsApp looks for the copy of its chats only while it is set up, so the person has to follow an order. */
+@Composable
+private fun Chats(chats: RestoredChats, onDone: () -> Unit) {
+    val context = LocalContext.current
+    Section(stringResource(R.string.chats_title, chats.label)) {
+        if (!chats.present) {
+            Text(stringResource(R.string.chats_missing, chats.label))
+        } else {
+            Text(stringResource(if (chats.installed) R.string.chats_installed else R.string.chats_install, chats.label))
+            Text(stringResource(R.string.chats_steps))
+            Hint(stringResource(R.string.chats_not_found))
+            val open = if (chats.installed) context.packageManager.getLaunchIntentForPackage(chats.name) else PlayStore.open(context, chats.name)
+            if (open != null) {
+                Button(onClick = { context.startActivity(open) }) {
+                    Text(stringResource(if (chats.installed) R.string.chats_open else R.string.chats_store, chats.label))
+                }
+            }
+        }
+        TextButton(onClick = onDone) { Text(stringResource(R.string.chats_done)) }
     }
 }
 

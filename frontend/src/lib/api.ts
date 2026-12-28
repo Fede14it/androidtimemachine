@@ -29,6 +29,9 @@ export type Repository = {
 export type FileItem = {
   id: number; path: string; name: string; category: string; sha256: string; size: number; mtime_ms: number
 }
+/** An encrypted copy of the chats, made by WhatsApp or WhatsApp Business. `paths` are the folders to restore together. */
+export type ChatCopy = { package: string; label: string; paths: string[]; file_count: number; size: number; latest_ms: number }
+export type ChatCopies = { included: boolean; reason: string | null; copies: ChatCopy[] }
 export type User = { id: string; username: string; email: string | null; role: string; local: boolean }
 
 export class ApiError extends Error {

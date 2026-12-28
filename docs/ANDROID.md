@@ -138,9 +138,43 @@ un'altra, l'app ti ricorda di sceglierla di nuovo.
   Machine non invia SMS.
 - Durante l'importazione gli SMS in arrivo vengono salvati e notificati. Un MMS in arrivo andrebbe perso: l'app avvisa.
 
+## Chat di WhatsApp
+
+WhatsApp salva da sé, di solito di notte, una copia cifrata di tutte le chat in
+`Android/media/com.whatsapp/WhatsApp/Databases`, con impostazioni e adesivi in `Backups`. La categoria **Contenuti
+WhatsApp** comprende entrambe, anche per WhatsApp Business. La dashboard ne mostra data e dimensione in **Messaggi → Chat
+WhatsApp**, ma non può leggerla.
+
+Prima di cambiare telefono: in WhatsApp **Impostazioni → Chat → Backup delle chat → Esegui backup**, poi **Esegui backup
+ora** nella nostra app. Controlla nella dashboard che la copia sia più recente dell'ultimo messaggio: quelli successivi non
+tornano. Tieni in WhatsApp anche il suo backup su Google.
+
+Per riavere le chat:
+
+1. Sul telefono di destinazione WhatsApp non deve essere già in uso. Cerca la copia solo alla prima configurazione, e
+   disinstallarlo cancella sia le chat sia la copia.
+2. Nella dashboard **Messaggi → Chat WhatsApp → Ripristina sul telefono**, poi **Ripristina** nell'app. Per foto e video
+   delle chat scegli anche la cartella `Android`.
+3. Installa WhatsApp, verifica lo stesso numero e concedi l'accesso a contatti, foto e file. Il telefono precedente viene
+   scollegato.
+4. Se propone un backup di Google salta quel passaggio, poi tocca **Ripristina** quando propone la copia sul telefono. Se
+   cerca solo su Google, attiva la modalità aereo dopo la verifica del numero e riattiva la rete quando trova la copia.
+
+- Provato su un Galaxy M51 con Android 12: le chat sono tornate. Vedi [TESTING](TESTING.md).
+- WhatsApp [garantisce](https://faq.whatsapp.com/481135090640375/) solo il backup su cloud e **Trasferisci chat** tra due
+  telefoni. Il recupero dalla copia locale è descritto da
+  [chi ci è riuscito](https://discuss.grapheneos.org/d/21387-how-to-back-up-whatsapp-chat-without-google-account), ma può
+  smettere di funzionare. Se hai ancora il vecchio telefono preferisci **Trasferisci chat**.
+- I file di una copia tornano insieme e con i loro nomi. Se sul telefono ce n'è una diversa, viene spostata intera in
+  `Databases (precedente)`; con «Lascia quello sul telefono» non viene toccata.
+- Se in WhatsApp hai attivato il backup crittografato end-to-end con la **chiave di 64 cifre**, conservala: con quella il
+  file `crypt15` si può decifrare anche senza WhatsApp, per esempio con
+  [wa-crypt-tools](https://github.com/ElDavoo/wa-crypt-tools). Una password o una passkey non bastano. Android Time
+  Machine non chiede e non conserva questa chiave.
+- Per leggere una chat nella dashboard usa **Esporta chat** in WhatsApp e salva il file in Download o Documenti.
+
 ## Applicazioni di terze parti
 
-- **WhatsApp**: *Esporta chat* e salva il file in Download o Documenti. La dashboard mostra le chat esportate.
 - **Smart Switch**, **Signal** e altre app con una propria esportazione: aggiungi la loro cartella con **Aggiungi cartella**.
 
 ## APK firmato

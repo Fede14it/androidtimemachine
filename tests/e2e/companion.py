@@ -311,6 +311,38 @@ def restore_from_store(server: Server, phone: Phone, device: str, backup: str, t
     step("app installata da un'altra fonte, riconosciuta e segnata nella dashboard")
 
 
+def restore_chats(server: Server, phone: Phone, device: str) -> None:
+    """The copy of the chats comes back whole and with its names, and the one on the phone is set aside."""
+    folder = "/sdcard/Android/media/com.whatsapp/WhatsApp"
+    database = f"{folder}/Databases/msgstore.db.crypt15"
+    names = (
+        "Databases/msgstore.db.crypt15",
+        "Databases/msgstore-2026-12-27.1.db.crypt15",
+        "Backups/wa.db.crypt15",
+    )
+    phone.shell("mkdir", "-p", f"{folder}/Databases", f"{folder}/Backups")
+    for name in names:
+        phone.shell("sh", "-c", f"echo '{name}' > '{folder}/{name}'")
+    expected = {name: sha_on_phone(phone, f"{folder}/{name}") for name in names}
+    backup = run_backup(server, phone, device)["id"]
+    [copy] = server.json(f"/backups/{backup}/whatsapp")["copies"]
+    assert (copy["package"], copy["file_count"]) == ("com.whatsapp", len(names)), copy
+
+    # Another set of chats took the place of the first one.
+    phone.shell("rm", f"{folder}/{names[1]}")
+    phone.shell("sh", "-c", f"echo 'altre chat' > {database}")
+    server.json("/restores", {"backup_id": backup, "target_device_id": device, "paths": copy["paths"]})
+    instrument(phone, "restore")
+    assert {name: sha_on_phone(phone, f"{folder}/{name}") for name in names} == expected
+    aside = phone.shell("cat", f"{folder}/Databases (precedente)/msgstore.db.crypt15")
+    assert aside.strip() == "altre chat", aside
+    listing = phone.shell("ls", f"{folder}/Databases").split()
+    assert len(listing) == 2, listing
+    report = server.json("/restores")[0]["report"]
+    assert (report["restored"], report["skipped"], report["failed"]) == (2, 1, []), report
+    step("copia delle chat di WhatsApp ripristinata con i suoi nomi, quella presente messa da parte")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", default="http://127.0.0.1:8080")
@@ -443,6 +475,8 @@ def main() -> None:
     restore_apps_and_messages(server, phone, device["id"], first["id"])
     restore_from_store(server, phone, device["id"], first["id"], options.tests)
     restore_without_confirmations(server, phone, device["id"], first["id"])
+
+    restore_chats(server, phone, device["id"])
 
     # Scenario 8: a network that fails during the upload.
     with tempfile.NamedTemporaryFile(suffix=".bin") as file:

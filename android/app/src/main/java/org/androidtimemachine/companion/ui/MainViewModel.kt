@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Environment
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -55,6 +56,7 @@ import org.androidtimemachine.companion.restore.RestoreWorker
 import org.androidtimemachine.companion.restore.SilentInstallWorker
 import org.androidtimemachine.companion.restore.StagedApp
 import org.androidtimemachine.companion.restore.StoreApp
+import org.androidtimemachine.companion.restore.WhatsAppChats
 import org.androidtimemachine.companion.sms.MessageImportWorker
 import org.androidtimemachine.companion.sms.TemporarySmsApp
 import retrofit2.HttpException
@@ -74,6 +76,7 @@ data class UiState(
     val storeApps: List<StoreApp> = emptyList(),
     /** Restores with messages to import. */
     val messages: List<String> = emptyList(),
+    val chats: List<RestoredChats> = emptyList(),
     /** Name of the application being installed. */
     val installing: String? = null,
     /** The person's own app for messages, when it has to be chosen again. */
@@ -81,6 +84,9 @@ data class UiState(
     /** Wireless debugging was used here and may still be on. */
     val wirelessUsed: Boolean = false,
 )
+
+/** Chats of WhatsApp put back on the phone, to open there. `present` is false once something removed the copy. */
+data class RestoredChats(val name: String, val label: String, val installed: Boolean, val present: Boolean)
 
 class PendingApp(val staged: StagedApp, val label: String, val icon: Drawable?, val error: String?)
 
@@ -145,7 +151,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** The store installs in the background, also after the person came back here. */
     private val installations = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (mutableState.value.storeApps.any { it.name == intent.data?.schemeSpecificPart }) settle()
+            val name = intent.data?.schemeSpecificPart
+            if (name in WhatsAppChats.packages || mutableState.value.storeApps.any { it.name == name }) settle()
         }
     }
 
@@ -211,9 +218,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val storeApps = withContext(Dispatchers.IO) { confirmations.storeApps() }
         val messages = app.staging.messages()
-        if (pending.isEmpty() && storeApps.isEmpty() && messages.isEmpty()) NotificationManagerCompat.from(app).cancel(RestoreWorker.ALERT_CONFIRM)
+        val chats = withContext(Dispatchers.IO) {
+            app.preferences.restoredChats.sorted().map { name ->
+                RestoredChats(
+                    name, WhatsAppChats.label(name), installer.installedVersion(name) != null,
+                    WhatsAppChats.isPresent(Environment.getExternalStorageDirectory(), name),
+                )
+            }
+        }
+        if (pending.isEmpty() && storeApps.isEmpty() && messages.isEmpty() && chats.isEmpty()) NotificationManagerCompat.from(app).cancel(RestoreWorker.ALERT_CONFIRM)
         mutableState.update {
-            it.copy(apps = pending, storeApps = storeApps, messages = messages, smsAppToChoose = TemporarySmsApp.appToChooseAgain(app), wirelessUsed = app.preferences.wirelessUsed)
+            it.copy(
+                apps = pending, storeApps = storeApps, messages = messages, chats = chats,
+                smsAppToChoose = TemporarySmsApp.appToChooseAgain(app), wirelessUsed = app.preferences.wirelessUsed,
+            )
         }
     }
 
@@ -285,6 +303,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             confirmations.send()
         }
     }
+
+    fun chatsReopened(name: String) = settle { app.preferences.restoredChats -= name }
 
     fun keepSmsApp() {
         app.preferences.previousSmsApp = null

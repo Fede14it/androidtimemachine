@@ -58,6 +58,11 @@ class Preferences(context: Context) {
         get() = store.getBoolean(WIRELESS_USED, false)
         set(value) = store.edit { putBoolean(WIRELESS_USED, value) }
 
+    /** Packages of WhatsApp whose chats were restored and still have to be opened there. */
+    var restoredChats: Set<String>
+        get() = store.getStringSet(CHATS, null)?.toSet().orEmpty()
+        set(value) = store.edit(commit = true) { putStringSet(CHATS, value) }
+
     /** Attempts in a row of the backup asked for by the person that did not finish. */
     var failedAttempts: Int
         get() = store.getInt(FAILED_ATTEMPTS, 0)
@@ -109,6 +114,7 @@ class Preferences(context: Context) {
         const val ADB_KEY = "adb_key"
         const val ADB_PAIRED = "adb_paired"
         const val WIRELESS_USED = "wireless_used"
+        const val CHATS = "restored_chats"
         const val FAILED_ATTEMPTS = "failed_attempts"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "atm-credentials"

@@ -16,6 +16,12 @@ INVENTORY = "data/apps/inventory.json"
 MANIFEST = ".atm/manifest.json"
 FILE_LIST = ".atm/files.jsonl"
 
+# Where WhatsApp leaves the encrypted copies of its chats, next to photos and other media.
+WHATSAPP = {
+    "com.whatsapp": "storage/Android/media/com.whatsapp/WhatsApp",
+    "com.whatsapp.w4b": "storage/Android/media/com.whatsapp.w4b/WhatsApp Business",
+}
+
 MAX_NAME_BYTES = 255
 MAX_PATH_BYTES = 4000
 

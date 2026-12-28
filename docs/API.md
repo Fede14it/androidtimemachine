@@ -15,7 +15,7 @@ con cui `POST /auth/refresh` lo rinnova. Le richieste che usano il cookie devono
 | Telefoni, associazione, condivisioni, manutenzione | `/devices/...` |
 | Backup, protezione, confronto | `/backups/...` |
 | File, ricerca, galleria, versioni, download | `/backups/{id}/files`, `/files/{id}/...` |
-| Contatti, messaggi, chiamate, app, chat esportate | `/backups/{id}/contacts` e simili |
+| Contatti, messaggi, chiamate, app, chat esportate, copie cifrate di WhatsApp | `/backups/{id}/contacts` e simili |
 | Ripristini | `/restores/...` |
 | Stato, lavori, notifiche, utenti, registro | `/overview`, `/storage`, `/jobs`, `/notifications`, `/users`, `/audit` |
 | Eventi in tempo reale | WebSocket `/ws` |

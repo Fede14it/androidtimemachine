@@ -7,7 +7,7 @@ export const CATEGORIES: Record<string, { label: string; recovery: string }> = {
   documents: { label: 'Documenti', recovery: 'Completo' },
   download: { label: 'Download', recovery: 'Completo' },
   recordings: { label: 'Registrazioni audio', recovery: 'Completo' },
-  whatsapp: { label: 'Contenuti WhatsApp', recovery: 'Solo file multimediali, non le chat' },
+  whatsapp: { label: 'Contenuti WhatsApp', recovery: 'File multimediali e copia cifrata delle chat, da riaprire con WhatsApp' },
   telegram: { label: 'Contenuti Telegram', recovery: 'Solo file salvati nella memoria condivisa' },
   custom: { label: 'Cartelle personalizzate', recovery: 'Completo' },
   contacts: { label: 'Contatti', recovery: 'Completo in formato VCF' },

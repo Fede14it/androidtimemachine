@@ -18,8 +18,9 @@ senza root · **Impossibile** = non recuperabile in nessun caso · **Sperimental
 | APK e APK divisi | Senza root | Reinstallazione con conferma per ogni app, senza dati |
 | APK senza una conferma per app | Permesso speciale | Debug wireless del telefono, da Android 11; da associare una volta. Non provato sui Galaxy |
 | App dal Play Store | Senza root | Un tocco per ogni app nel Play Store; versione più recente, senza dati |
-| File multimediali di WhatsApp | Permesso speciale: accesso a tutti i file | File e copie cifrate `msgstore`, leggibili solo da WhatsApp |
-| Chat di WhatsApp | Dipende dall'app: «Esporta chat» | Testo consultabile nella dashboard |
+| File multimediali di WhatsApp | Permesso speciale: accesso a tutti i file | File identici |
+| Chat di WhatsApp, tutte | Permesso speciale: accesso a tutti i file | La copia cifrata creata da WhatsApp, da riaprire in WhatsApp con lo stesso numero; WhatsApp non lo garantisce, vedi [ANDROID](ANDROID.md#chat-di-whatsapp) |
+| Chat di WhatsApp, una alla volta | Dipende dall'app: «Esporta chat» | Testo consultabile nella dashboard |
 | Telegram | Dipende dall'app | Solo i file salvati in memoria; le chat sono sul server di Telegram |
 | Dati privati delle altre app | Root | Nulla senza root |
 | Password, passkey, accessi | Impossibile | Vanno reinseriti o gestiti con un password manager |
