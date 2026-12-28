@@ -371,10 +371,19 @@ class Phone:
         await self.kill()
         shutil.rmtree(self.folder)
 
+    async def answer(self) -> str:
+        """Android's answer after a snapshot was loaded, which can leave adb with a dead connection."""
+        try:
+            return await self.adb("wait-for-device", "shell", "getprop sys.boot_completed", timeout=15)
+        except (RuntimeError, TimeoutError) as error:
+            log.warning("no answer from Android, restarting adb: %r", error)
+            await run(*self.inside("adb", "kill-server"), env=self.env, timeout=10)
+            raise
+
     async def snapshot(self, action: str, name: str) -> None:
         await self.console("avd", "snapshot", action, name)
         if action == "load":
-            await self.wait_for(lambda: self.adb("shell", "getprop sys.boot_completed", timeout=15), "1", 60)
+            await self.wait_for(self.answer, "1", 120)
             # The snapshot brings back the clock of when it was taken.
             await self.adb("root")
             await self.adb("wait-for-device", timeout=60)
