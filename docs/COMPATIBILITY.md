@@ -16,6 +16,7 @@ senza root · **Impossibile** = non recuperabile in nessun caso · **Sperimental
 | Registro chiamate | Permesso speciale (impostazioni con restrizioni) | Consultazione ed esportazione |
 | Elenco applicazioni | Senza root | Nome, versione, icona, architetture |
 | APK e APK divisi | Senza root | Reinstallazione con conferma per ogni app, senza dati |
+| APK senza una conferma per app | Permesso speciale | Debug wireless del telefono, da Android 11; da associare una volta. Non provato sui Galaxy |
 | App dal Play Store | Senza root | Un tocco per ogni app nel Play Store; versione più recente, senza dati |
 | File multimediali di WhatsApp | Permesso speciale: accesso a tutti i file | File e copie cifrate `msgstore`, leggibili solo da WhatsApp |
 | Chat di WhatsApp | Dipende dall'app: «Esporta chat» | Testo consultabile nella dashboard |
@@ -36,7 +37,7 @@ senza root · **Impossibile** = non recuperabile in nessun caso · **Sperimental
 | Restore Credentials | Dipende dall'app | Complementare |
 | Android Keystore | Senza root | Protegge le credenziali dell'app companion |
 | Smart Switch | Dipende dall'app | Le sue copie si possono archiviare come cartella aggiunta |
-| ADB | Sperimentale | Solo installazione e prove; `adb backup` non è utilizzabile in generale |
+| ADB | Permesso speciale | Installazione delle app, anche dal telefono stesso, e prove; `adb backup` non è utilizzabile in generale |
 | Shizuku | Permesso speciale | Privilegi di ADB: non dà accesso ai dati privati delle app. Non usato |
 | Seedvault | Impossibile su One UI | Deve essere incluso nel sistema operativo |
 | Neo Backup | Root | Non applicabile al telefono di riferimento |

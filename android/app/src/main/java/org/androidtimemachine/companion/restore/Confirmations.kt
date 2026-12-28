@@ -36,8 +36,9 @@ class Confirmations(private val app: CompanionApp) {
         staging.removeStoreApp(app)
     }
 
-    suspend fun install(staged: StagedApp): InstallResult {
-        val result = installer.install(staged)
+    /** Android asks about each application, unless [how] goes another way. */
+    suspend fun install(staged: StagedApp, how: suspend (StagedApp) -> InstallResult = installer::install): InstallResult {
+        val result = how(staged)
         when (result) {
             InstallResult.Installed -> finish(staged, "installed")
             // It stays: the person may free some space or remove the other version, and try again.

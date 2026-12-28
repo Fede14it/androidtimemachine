@@ -85,6 +85,30 @@ volta Android chiede di autorizzare l'installazione da questa fonte, poi chiede 
   installata. Il motivo compare nell'app e nella dashboard.
 - Fino alla conferma i pacchetti restano nella memoria privata dell'app. **Scarta** li elimina.
 
+### Installare le app senza conferme
+
+Da Android 11 l'app può installare gli APK del backup tutti di seguito, senza un tocco per ognuno, tramite il **debug
+wireless** del telefono. Non serve un computer. La prima volta:
+
+1. Collega il telefono al Wi-Fi e attiva le **Opzioni sviluppatore**: nelle informazioni sul software tocca sette volte
+   **Numero build**.
+2. In **Installarle senza conferme** tocca **Associa**: l'app apre le Opzioni sviluppatore. Accendi **Debug wireless**,
+   entraci e scegli di associare un dispositivo con un codice.
+3. Lascia il codice sullo schermo, abbassa le notifiche e scrivilo in quella dell'app.
+4. Torna nell'app e tocca **Installa senza conferme**. Puoi fare altro mentre lavora: l'esito compare tra le ultime
+   operazioni e nella dashboard.
+
+Le volte successive basta riaccendere il debug wireless, che si spegne al riavvio o cambiando rete. Android dimentica
+un'associazione non usata per 7 giorni: in quel caso l'app chiede di ripeterla.
+
+- Finché il debug wireless è acceso, l'app associata ha gli stessi poteri di un computer collegato con `adb`. Android
+  Time Machine li usa solo per installare le app chieste dalla dashboard e per spegnere il debug. Alla fine propone
+  **Spegni**; per togliere l'associazione apri Debug wireless e rimuovi **AndroidTimeMachine** dai dispositivi associati.
+- Anche così le app tornano senza accessi, chat e impostazioni, e un'app già presente con un'altra firma o in una versione
+  più recente non viene toccata.
+- Su Samsung **Blocco automatico** può impedire le installazioni da fonti diverse da Play Store e Galaxy Store: se
+  compare un blocco, disattivalo per il tempo necessario. Questa strada non è ancora stata provata su un Galaxy.
+
 ### App dal Play Store
 
 Nella pagina **Applicazioni** si sceglie da dove reinstallare: **APK del backup** oppure **Play Store**, per tutte le app

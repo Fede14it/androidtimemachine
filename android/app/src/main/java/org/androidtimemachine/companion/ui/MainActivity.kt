@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
@@ -65,7 +66,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import java.io.File
+import org.androidtimemachine.companion.CompanionApp
 import org.androidtimemachine.companion.R
+import org.androidtimemachine.companion.adb.PairingCode
+import org.androidtimemachine.companion.adb.Wireless
 import org.androidtimemachine.companion.backup.Category
 import org.androidtimemachine.companion.backup.hasAllFilesAccess
 import org.androidtimemachine.companion.backup.isBatteryUnrestricted
@@ -181,6 +185,16 @@ private fun Ready(model: MainViewModel, state: UiState, visits: Int) {
         }
     }
     if (state.apps.isNotEmpty()) RestoredApps(model, state, visits, enabled = progress == null)
+    if (state.apps.isNotEmpty() && Wireless.supported) SilentInstall(model, state.apps.size, visits, enabled = progress == null && state.installing == null)
+    if (state.wirelessUsed && progress == null && model.wireless.isOn() != false) {
+        Section(stringResource(R.string.wireless_still_on_title)) {
+            Text(stringResource(R.string.wireless_still_on))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { model.leaveWireless(turnOff = true) }) { Text(stringResource(R.string.wireless_turn_off)) }
+                TextButton(onClick = { model.leaveWireless(turnOff = false) }) { Text(stringResource(R.string.wireless_leave_on)) }
+            }
+        }
+    }
     if (state.storeApps.isNotEmpty()) StoreApps(model, state.storeApps)
     if (state.messages.isNotEmpty()) RestoredSms(model, state.messages, enabled = progress == null)
     state.smsAppToChoose?.let { name ->
@@ -266,6 +280,56 @@ private fun RestoredApps(model: MainViewModel, state: UiState, visits: Int, enab
             }
         }
     }
+}
+
+/** The other way to install the same applications: once wireless debugging is paired, Android asks nothing. */
+@SuppressLint("InlinedApi")
+@Composable
+private fun SilentInstall(model: MainViewModel, count: Int, visits: Int, enabled: Boolean) {
+    val context = LocalContext.current
+    val app = context.applicationContext as CompanionApp
+    val developer = remember(visits) { model.wireless.developerOptions() }
+    val on = remember(visits) { model.wireless.isOn() }
+    val paired = remember(visits, enabled) { app.preferences.adbPaired }
+    var refused by remember { mutableStateOf(false) }
+    val pair = {
+        refused = !NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (!refused) {
+            PairingCode.ask(context)
+            context.openWirelessDebugging()
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { pair() }
+    Section(stringResource(R.string.wireless_title)) {
+        Text(stringResource(R.string.wireless_help))
+        when {
+            !developer -> {
+                Text(stringResource(R.string.wireless_developer))
+                Button(onClick = { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }) { Text(stringResource(R.string.wireless_open_info)) }
+            }
+            !paired -> {
+                Text(stringResource(R.string.wireless_steps))
+                Button(onClick = { if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else pair() }, enabled = enabled) {
+                    Text(stringResource(R.string.wireless_pair))
+                }
+                if (refused) Text(stringResource(R.string.wireless_needs_notifications), color = MaterialTheme.colorScheme.error)
+            }
+            on == false -> {
+                Text(stringResource(R.string.wireless_turn_on))
+                Button(onClick = context::openWirelessDebugging) { Text(stringResource(R.string.wireless_open_settings)) }
+            }
+            else -> Button(onClick = model::installSilently, enabled = enabled) { Text(stringResource(R.string.wireless_install, count)) }
+        }
+    }
+}
+
+/** The page has no address of its own: this opens the one that contains it, at the right line where Android allows it. */
+private fun Context.openWirelessDebugging() {
+    val line = "toggle_adb_wireless"
+    val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        .putExtra(":settings:fragment_args_key", line)
+        .putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", line) })
+    startActivity(intent)
 }
 
 /** Applications to take from the Play Store, one page after the other: the store installs them in the meantime. */

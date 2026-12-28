@@ -205,6 +205,96 @@ def restore_apps_and_messages(server: Server, phone: Phone, device: str, backup:
     step(f"SMS importati, app dei messaggi di nuovo {own_app}: {json.dumps(report()['messages'])}")
 
 
+def bounds_centre(node: str) -> tuple[str, str]:
+    left, top, right, bottom = map(int, re.findall(r"\d+", node.split('bounds="')[1])[:4])
+    return str((left + right) // 2), str((top + bottom) // 2)
+
+
+def pair_wireless_debugging(phone: Phone) -> None:
+    """What the person does once: the code is on screen in the settings, and goes into the app's notification."""
+    phone.shell("svc", "wifi", "enable")
+    phone.shell("cmd", "wifi", "connect-network", "AndroidWifi", "open", check=False)
+    # What seven touches on the build number do.
+    phone.shell("settings", "put", "global", "development_settings_enabled", "1")
+    phone.shell("am", "force-stop", PACKAGE)
+    phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
+    tap(phone, "Associa", scroll=True)
+    tap(phone, "Wireless debugging", scroll=True)
+    tap(phone, "Use wireless debugging")
+    tap(phone, "Allow")
+    tap(phone, "Pair device with pairing code")
+    code = None
+    for _ in range(30):
+        if code := re.search(r'text="(\d{6})"', screen(phone)):
+            break
+        time.sleep(1)
+    assert code, "the phone did not show a pairing code"
+    phone.shell("cmd", "statusbar", "expand-notifications")
+    title = 'text="Codice del debug wireless"'
+    for _ in range(30):
+        if title in (shade := screen(phone)):
+            break
+        time.sleep(1)
+    else:
+        raise SystemExit(f"the notification for the code is missing:\n{shade}")
+    # Below other notifications it is folded, and its button appears by unfolding it.
+    if 'text="Scrivi il codice"' not in shade:
+        unfold = next(node for node in shade.split(title)[1].split("<node") if 'content-desc="Expand"' in node)
+        phone.shell("input", "tap", *bounds_centre(unfold))
+    tap(phone, "Scrivi il codice")
+    time.sleep(2)
+    phone.shell("input", "text", code[1])
+    time.sleep(1)
+    send = next(node for node in screen(phone).split("<node") if "remote_input_send" in node)
+    phone.shell("input", "tap", *bounds_centre(send))
+    for _ in range(40):
+        if "Fatto. Torna in Android Time Machine" in screen(phone):
+            break
+        time.sleep(1)
+    else:
+        raise SystemExit(f"not paired: {re.findall(r'text="([^"]+)"', screen(phone))}")
+    phone.shell("cmd", "statusbar", "collapse")
+    step("debug wireless associato con il codice, dal telefono stesso")
+
+
+def restore_without_confirmations(server: Server, phone: Phone, device: str, backup: str) -> None:
+    """The application comes back while nobody touches Android's installer, and wireless debugging goes off again."""
+    package = f"{PACKAGE}.test"
+    body = {"backup_id": backup, "target_device_id": device, "paths": [f"apks/{package}"]}
+    server.json("/restores", body)
+    phone.adb("uninstall", package)
+    phone.shell("appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "deny")
+    phone.shell("am", "force-stop", PACKAGE)
+    phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
+    tap(phone, "Ripristina")
+    until_app(server, "waiting")
+    pair_wireless_debugging(phone)
+    phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
+    tap(phone, "Installa senza conferme (1)", scroll=True)
+    until_app(server, "installed")
+    assert package in phone.shell("pm", "list", "packages", package)
+    step("app reinstallata senza conferme, con il debug wireless")
+    tap(phone, "Spegni", scroll=True)
+    for _ in range(30):
+        if phone.shell("settings", "get", "global", "adb_wifi_enabled").strip() == "0":
+            break
+        time.sleep(1)
+    else:
+        raise SystemExit("wireless debugging is still on")
+    step("debug wireless spento dall'app")
+
+
+def until_app(server: Server, expected: str) -> None:
+    state = ""
+    for _ in range(60):
+        report = server.json("/restores")[0]["report"]
+        state = report["apps"][0]["state"] if report else ""
+        if state == expected:
+            return
+        time.sleep(1)
+    raise SystemExit(f"the application is {state!r} and not {expected!r}")
+
+
 def restore_from_store(server: Server, phone: Phone, device: str, backup: str, tests: Path) -> None:
     """The emulator has no store: another installer takes its place, and the app has to notice by itself."""
     package = f"{PACKAGE}.test"
@@ -214,21 +304,10 @@ def restore_from_store(server: Server, phone: Phone, device: str, backup: str, t
     phone.shell("am", "force-stop", PACKAGE)
     phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
 
-    def state() -> str:
-        report = server.json("/restores")[0]["report"]
-        return report["apps"][0]["state"] if report else ""
-
-    def until(expected: str) -> None:
-        for _ in range(60):
-            if state() == expected:
-                return
-            time.sleep(1)
-        raise SystemExit(f"the application of the store is {state()!r} and not {expected!r}")
-
     tap(phone, "Ripristina")
-    until("waiting")
+    until_app(server, "waiting")
     phone.adb("install", str(tests))
-    until("installed")
+    until_app(server, "installed")
     step("app installata da un'altra fonte, riconosciuta e segnata nella dashboard")
 
 
@@ -363,6 +442,7 @@ def main() -> None:
 
     restore_apps_and_messages(server, phone, device["id"], first["id"])
     restore_from_store(server, phone, device["id"], first["id"], options.tests)
+    restore_without_confirmations(server, phone, device["id"], first["id"])
 
     # Scenario 8: a network that fails during the upload.
     with tempfile.NamedTemporaryFile(suffix=".bin") as file:

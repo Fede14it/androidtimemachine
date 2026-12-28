@@ -68,6 +68,9 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// The unit tests run on a computer, where the same classes come with that computer's native library.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach { exclude(module = "conscrypt-android") }
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -86,8 +89,10 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.serialization)
     implementation(libs.zxing.embedded)
+    implementation(libs.conscrypt.android)
 
     testImplementation(libs.junit)
+    testImplementation(libs.conscrypt.jvm)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
 }
