@@ -16,6 +16,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -48,11 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -173,7 +177,18 @@ private fun Ready(model: MainViewModel, state: UiState, visits: Int) {
             if (!context.hasAllFilesAccess()) Hint(stringResource(R.string.reason_no_file_access))
         }
     }
-    Section(stringResource(R.string.backup_running).takeIf { progress != null } ?: lastBackup(runs)) {
+    if (state.apps.isNotEmpty()) RestoredApps(model, state, visits, enabled = progress == null)
+    if (state.messages.isNotEmpty()) RestoredSms(model, state.messages, enabled = progress == null)
+    state.smsAppToChoose?.let { name ->
+        Section(stringResource(R.string.sms_give_back_title)) {
+            Text(stringResource(R.string.sms_choose_again, name))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }) { Text(stringResource(R.string.sms_open_settings)) }
+                TextButton(onClick = model::keepSmsApp) { Text(stringResource(R.string.sms_keep)) }
+            }
+        }
+    }
+    Section(stringResource(R.string.work_running).takeIf { progress != null } ?: lastBackup(runs)) {
         val text = progress
         if (text != null) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -212,6 +227,63 @@ private fun Ready(model: MainViewModel, state: UiState, visits: Int) {
         }
     }
     Unpair(model::unpair)
+}
+
+/** Applications received from a backup. Android's own installer asks the person about each one. */
+@Composable
+private fun RestoredApps(model: MainViewModel, state: UiState, visits: Int, enabled: Boolean) {
+    val context = LocalContext.current
+    val allowed = remember(visits) { context.packageManager.canRequestPackageInstalls() }
+    val idle = enabled && state.installing == null
+    Section(stringResource(R.string.apps_title)) {
+        Text(stringResource(R.string.apps_help))
+        if (!allowed) {
+            Hint(stringResource(R.string.apps_allow_help))
+            Button(onClick = { context.open(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES) }) { Text(stringResource(R.string.apps_allow)) }
+        } else if (state.apps.size > 1) {
+            Button(onClick = { model.install(state.apps) }, enabled = idle) { Text(stringResource(R.string.apps_install_all, state.apps.size)) }
+        }
+        state.installing?.let {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(stringResource(R.string.apps_installing, it))
+        }
+        for (app in state.apps) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                val icon = remember(app) { app.icon?.toBitmap(96, 96)?.asImageBitmap() }
+                if (icon != null) Image(icon, contentDescription = null, Modifier.size(36.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(app.label)
+                    app.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    Row {
+                        TextButton(onClick = { model.install(listOf(app)) }, enabled = idle && allowed) { Text(stringResource(R.string.apps_install)) }
+                        TextButton(onClick = { model.discard(app) }, enabled = idle) { Text(stringResource(R.string.apps_discard)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RestoredSms(model: MainViewModel, restores: List<String>, enabled: Boolean) {
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val question = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { model.smsAnswered(chosen) }
+    Section(stringResource(R.string.sms_title)) {
+        Text(stringResource(R.string.sms_help))
+        for (restoreId in restores) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        chosen = restoreId
+                        model.askForSms()?.let(question::launch)
+                    },
+                    enabled = enabled,
+                ) { Text(stringResource(R.string.sms_import)) }
+                TextButton(onClick = { model.discardMessages(restoreId) }, enabled = enabled) { Text(stringResource(R.string.apps_discard)) }
+            }
+        }
+        Hint(stringResource(R.string.permission_restricted_help))
+    }
 }
 
 @Composable

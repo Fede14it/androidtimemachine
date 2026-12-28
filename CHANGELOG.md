@@ -17,9 +17,15 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
   inattività, notifica di avvio e riepilogo nella dashboard.
 - Backup a tappe: un telefono con centinaia di gigabyte non richiede più il doppio dello spazio sul server.
 - Telefoni virtuali: scelta delle cartelle da copiare.
+- Confronto dei contatti tra due backup, con esportazione di quelli eliminati.
+- Reinstallazione delle app di un backup, con la conferma di Android, e importazione degli SMS sul telefono.
 
 ### Modificato
 
 - L'app invia fino a quattro file insieme e legge i successivi nel frattempo: con molti file piccoli
   il primo backup dura molto meno.
 - Il backup avviato a mano rispetta «solo Wi-Fi», e le interruzioni di Android non esauriscono i tentativi.
+
+### Corretto
+
+- La pagina Timeline non si apriva con le versioni recenti di Chrome.

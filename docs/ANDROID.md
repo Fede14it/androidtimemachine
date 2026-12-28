@@ -26,6 +26,8 @@ L'app chiede solo ciò che serve ai contenuti scelti nella pagina **Pianificazio
 | Nessuna restrizione della batteria | Backup lunghi a schermo spento |
 | Contatti, Calendario | Esportazione in VCF e ICS |
 | SMS, Registro chiamate | Consultazione dalla dashboard |
+| Installazione di app sconosciute | Solo per reinstallare le app di un backup |
+| App predefinita per i messaggi | Solo durante l'importazione degli SMS |
 | Posizione, anche in background | Solo se limiti i backup a certe reti: Android la richiede per leggere il nome del Wi-Fi |
 
 Per SMS e chiamate Android può non mostrare la richiesta. In quel caso: **Impostazioni → Applicazioni → Android
@@ -65,7 +67,26 @@ I file tornano nella posizione originale. Quelli delle cartelle aggiunte e le es
 `Documenti/AndroidTimeMachine`. Se ci sono i contatti compare **Importa i contatti ripristinati**, che apre l'app
 Contatti: controlla che non vengano creati doppioni.
 
-Gli SMS non si possono reimportare: Android lo consente solo all'app predefinita per i messaggi.
+### App
+
+Le app scelte nella dashboard (pagina **Applicazioni** o **Ripristino**) compaiono in **App da reinstallare**. La prima
+volta Android chiede di autorizzare l'installazione da questa fonte, poi chiede conferma per ogni app.
+
+- Tornano senza accessi, chat e impostazioni.
+- Un'app già presente nella stessa versione o in una più recente non viene scaricata né toccata.
+- Android può rifiutarne una: architettura diversa, app troppo vecchia per quel telefono, firma diversa da quella
+  installata. Il motivo compare nell'app e nella dashboard.
+- Fino alla conferma i pacchetti restano nella memoria privata dell'app. **Scarta** li elimina.
+
+### SMS
+
+Android permette di scrivere SMS solo all'app predefinita per i messaggi. Con **Importa** l'app chiede di diventarlo,
+importa, rilegge i messaggi per controllare che ci siano e lascia subito il posto all'app del telefono. Se prima ne usavi
+un'altra, l'app ti ricorda di sceglierla di nuovo.
+
+- I messaggi già presenti vengono riconosciuti: ripetere l'importazione non crea doppioni.
+- Gli MMS e le bozze restano consultabili nel backup. I messaggi mai partiti tornano come «non inviati», così non partono ora.
+- Durante l'importazione gli SMS in arrivo vengono salvati e notificati. Un MMS in arrivo andrebbe perso: l'app avvisa.
 
 ## Applicazioni di terze parti
 

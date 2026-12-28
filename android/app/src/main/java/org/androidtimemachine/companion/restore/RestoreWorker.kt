@@ -20,11 +20,14 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.androidtimemachine.companion.R
+import org.androidtimemachine.companion.alert
 import org.androidtimemachine.companion.backup.BackupEngine
 import org.androidtimemachine.companion.backup.LongWorker
 import org.androidtimemachine.companion.net.ClientError
 import org.androidtimemachine.companion.net.RestoreFile
 import org.androidtimemachine.companion.net.RestoreReport
+import org.androidtimemachine.companion.net.RestoredApp
+import org.androidtimemachine.companion.net.RestoredMessages
 import retrofit2.HttpException
 
 /** Writes the files chosen in the dashboard, after the person confirmed on the phone. */
@@ -32,6 +35,7 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
     override val notificationId = 2
     private val storage = Environment.getExternalStorageDirectory()
     private val target = RestoreTarget(storage)
+    private val installer = AppInstaller(context)
 
     private enum class Outcome { RESTORED, SKIPPED }
 
@@ -40,22 +44,32 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
         val startedAt = System.currentTimeMillis()
         try {
             val plan = app.server.call { auth -> restorePlan(auth, restoreId) }
-            val missing = plan.files.filter { target.fileFor(it.path)?.length() != it.size }.sumOf { it.size }
-            if (StatFs(storage.path).availableBytes < missing + SPACE_MARGIN) {
+            app.staging.dropUnfinished(except = restoreId)
+            val present = mutableSetOf<String>()
+            val files = plan.files.filter { file ->
+                val (name, version) = appOf(file.path) ?: return@filter true
+                val installed = (installer.installedVersion(name) ?: -1) >= version
+                if (installed) present += name
+                !installed
+            }
+            val missing = files.filter { destination(restoreId, it.path)?.length() != it.size }.sumOf { it.size }
+            // Android copies an application before it installs it.
+            val copy = files.groupBy { appOf(it.path)?.first }.filterKeys { it != null }.values.maxOfOrNull { app -> app.sumOf { it.size } } ?: 0
+            if (StatFs(storage.path).availableBytes < missing + copy + SPACE_MARGIN) {
                 record(KIND, startedAt, false, app.getString(R.string.restore_no_space))
                 return@withContext Result.failure()
             }
             var restored = 0
             var skipped = 0
             val failed = mutableListOf<ClientError>()
-            plan.files.forEachIndexed { index, file ->
+            files.forEachIndexed { index, file ->
                 currentCoroutineContext().ensureActive()
-                showProgress(app.getString(R.string.restore_running, index + 1, plan.files.size), force = index == 0)
+                showProgress(app.getString(R.string.restore_running, index + 1, files.size), force = index == 0)
                 try {
-                    when (restore(restoreId, file, plan.conflictPolicy)) {
-                        Outcome.RESTORED -> restored++
-                        Outcome.SKIPPED -> skipped++
-                    }
+                    val staged = Staging.handles(file.path)
+                    val outcome = restore(restoreId, file, if (staged) "overwrite" else plan.conflictPolicy)
+                    // Applications and messages are not restored yet: the person has to confirm them.
+                    if (!staged) if (outcome == Outcome.RESTORED) restored++ else skipped++
                 } catch (error: HttpException) {
                     if (error.code() < 500) throw error  // Cancelled in the dashboard, or not allowed any more.
                     failed += ClientError(file.path, "copia sul server non leggibile")
@@ -63,8 +77,26 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
                     failed += ClientError(file.path, error.message.orEmpty())
                 }
             }
-            app.server.call { auth -> restoreReport(auth, restoreId, RestoreReport(restored, skipped, failed.take(5000))) }
-            record(KIND, startedAt, failed.isEmpty(), app.getString(R.string.restore_done, restored, skipped, failed.size))
+            val broken = failed.mapNotNull { appOf(it.path)?.first }.toSet()
+            for (file in files) if (appOf(file.path)?.first in broken) destination(restoreId, file.path)?.delete()
+            app.staging.publish(restoreId)
+            val apps = present.map { RestoredApp(it, "already_installed") } +
+                files.mapNotNull { appOf(it.path)?.first }.distinct()
+                    .map { if (it in broken) RestoredApp(it, "failed", "pacchetto non ricevuto") else RestoredApp(it, "waiting") }
+            val messages = files.find { it.path == Staging.MESSAGES }?.let { file ->
+                if (failed.any { it.path == file.path }) RestoredMessages("failed", detail = "file non ricevuto") else RestoredMessages("waiting")
+            }
+            val report = RestoreReport(restored, skipped, failed.take(5000), apps, messages)
+            app.server.call { auth ->
+                val answer = restoreReport(auth, restoreId, report)
+                if (!answer.isSuccessful) throw HttpException(answer)
+            }
+            val waiting = apps.any { it.state == "waiting" } || messages?.state == "waiting"
+            val counts = app.getString(R.string.restore_done, restored, skipped, failed.size)
+            record(KIND, startedAt, failed.isEmpty(), if (waiting) "$counts. ${app.getString(R.string.restore_confirm)}" else counts)
+            if (waiting) {
+                app.alert(ALERT_CONFIRM, app.getString(R.string.app_name), app.getString(R.string.restore_confirm))
+            }
             Result.success()
         } catch (error: CancellationException) {
             throw error
@@ -84,7 +116,8 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
     private class FileRejectedException(message: String) : Exception(message)
 
     private suspend fun restore(restoreId: String, file: RestoreFile, conflictPolicy: String): Outcome {
-        var destination = target.fileFor(file.path) ?: throw FileRejectedException("percorso non valido")
+        val staged = Staging.handles(file.path)
+        var destination = destination(restoreId, file.path) ?: throw FileRejectedException("percorso non valido")
         if (destination.exists()) {
             if (destination.isFile && destination.length() == file.size && sha256(destination) == file.sha256) return Outcome.SKIPPED
             when (conflictPolicy) {
@@ -110,8 +143,18 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
         } finally {
             temporary.delete()
         }
-        MediaScannerConnection.scanFile(app, arrayOf(destination.path), null, null)
+        if (!staged) MediaScannerConnection.scanFile(app, arrayOf(destination.path), null, null)
         return Outcome.RESTORED
+    }
+
+    private fun destination(restoreId: String, path: String): File? =
+        if (Staging.handles(path)) app.staging.fileFor(restoreId, path) else target.fileFor(path)
+
+    /** Package and version from a path such as apks/org.example/12/base.apk. */
+    private fun appOf(path: String): Pair<String, Long>? {
+        val parts = path.split('/')
+        if (parts.size != 4 || parts[0] != "apks") return null
+        return parts[2].toLongOrNull()?.let { parts[1] to it }
     }
 
     private suspend fun copy(input: InputStream, output: File): String = output.outputStream().use { stream ->
@@ -142,6 +185,7 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
         const val ID = "restore_id"
         const val KIND = "restore"
         const val WORK = "restore"
+        const val ALERT_CONFIRM = 5
         private const val MAX_ATTEMPTS = 5
         private const val SPACE_MARGIN = 200L * 1024 * 1024
 

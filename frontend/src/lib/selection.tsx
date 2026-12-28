@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Smartphone } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { Empty, Loaded, Select } from '@/components/ui'
+import { Empty, Field, Loaded, Select } from '@/components/ui'
 import { api, type Backup, type Device } from './api'
 import { formatDate } from './format'
 
@@ -47,6 +47,33 @@ export function BackupPicker({ selection }: { selection: ReturnType<typeof useSe
         </Select>
       )}
     </div>
+  )
+}
+
+/** Chooses the version to compare a backup with, at first the one before it, and shows the comparison. */
+export function CompareWith({ backup, children }: { backup: Backup; children: (other: Backup) => ReactNode }) {
+  const { t } = useTranslation()
+  const [chosen, setChosen] = useState('')
+  const query = useQuery({
+    queryKey: ['backups', 'published', backup.device_id],
+    queryFn: () => api<Backup[]>(`/backups?device_id=${backup.device_id}&published_only=true&limit=2000`),
+  })
+  return (
+    <Loaded query={query}>
+      {(all) => {
+        const list = all.filter((item) => item.id !== backup.id)
+        const other = list.find((item) => item.id === chosen) ?? list.find((item) => item.seq! < backup.seq!) ?? list[0]
+        if (!other) return <p className="text-sm text-muted">{t('Serve almeno un altro backup da confrontare.')}</p>
+        return (
+          <div className="space-y-4">
+            <Field label={t('Rispetto a')}>
+              <Select value={other.id} onChange={(e) => setChosen(e.target.value)}>{list.map((item) => <option key={item.id} value={item.id}>{formatDate(item.started_at)}</option>)}</Select>
+            </Field>
+            {children(other)}
+          </div>
+        )
+      }}
+    </Loaded>
   )
 }
 

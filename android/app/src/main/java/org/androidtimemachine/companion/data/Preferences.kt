@@ -37,6 +37,11 @@ class Preferences(context: Context) {
         get() = store.getStringSet(FOLDERS, null)?.toSet().orEmpty()
         set(value) = store.edit { putStringSet(FOLDERS, value) }
 
+    /** Default app for messages before an import took its place. */
+    var previousSmsApp: String?
+        get() = store.getString(SMS_APP, null)
+        set(value) = store.edit(commit = true) { putString(SMS_APP, value) }
+
     fun pair(serverUrl: String, refreshToken: String) {
         store.edit(commit = true) { putString(SERVER, serverUrl) }
         this.refreshToken = refreshToken
@@ -79,6 +84,7 @@ class Preferences(context: Context) {
         const val TOKEN = "refresh_token"
         const val POLICY = "policy"
         const val FOLDERS = "folders"
+        const val SMS_APP = "previous_sms_app"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "atm-credentials"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

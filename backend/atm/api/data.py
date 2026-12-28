@@ -11,11 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from atm.api import schemas
-from atm.deps import Db, PublishedBackup, ReadableVersion
+from atm.deps import Db, OtherBackup, PublishedBackup, ReadableVersion
 from atm.engine import paths, store
 from atm.engine.snapshot import versions_at
 from atm.models import Backup, FileVersion
-from atm.parsers.vcard import parse_vcards
+from atm.parsers.contact_diff import compare_contacts
+from atm.parsers.vcard import Contact, parse_vcards
 from atm.parsers.whatsapp import parse_chat
 
 router = APIRouter(prefix="/api/v1", tags=["data"])
@@ -50,11 +51,13 @@ def _state(backup: Backup, category: str) -> dict[str, Any]:
     return {"included": bool(state and state["included"]), "reason": state.get("reason") if state else None}
 
 
+def _contacts(raw: bytes) -> list[Contact]:
+    return parse_vcards(raw.decode("utf-8", "replace"))
+
+
 @router.get("/backups/{backup_id}/contacts")
 def contacts(backup: PublishedBackup, db: Db, q: str = Query("", max_length=200)) -> dict[str, Any]:
-    parsed, file_id = _load(
-        db, backup, paths.CONTACTS, lambda raw: parse_vcards(raw.decode("utf-8", "replace"))
-    )
+    parsed, file_id = _load(db, backup, paths.CONTACTS, _contacts)
     needle = q.casefold()
     items = []
     for index, contact in enumerate(parsed or []):
@@ -69,13 +72,29 @@ def contacts(backup: PublishedBackup, db: Db, q: str = Query("", max_length=200)
 
 @router.get("/backups/{backup_id}/contacts/{index}/vcf")
 def contact_vcf(backup: PublishedBackup, index: int, db: Db) -> Response:
-    parsed, _ = _load(db, backup, paths.CONTACTS, lambda raw: parse_vcards(raw.decode("utf-8", "replace")))
+    parsed, _ = _load(db, backup, paths.CONTACTS, _contacts)
     if not parsed or not 0 <= index < len(parsed):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Contact not found")
     return Response(
         parsed[index].raw, media_type="text/vcard; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="contatto.vcf"'},
     )  # fmt: skip
+
+
+@router.get("/backups/{backup_id}/contacts/diff/{other_id}")
+def contacts_diff(backup: PublishedBackup, other: OtherBackup, db: Db) -> dict[str, Any]:
+    """What changed in the address book going from `other_id` to `backup_id`."""
+    after, after_id = _load(db, backup, paths.CONTACTS, _contacts)
+    before, before_id = _load(db, other, paths.CONTACTS, _contacts)
+    answer: dict[str, Any] = {
+        "current": {**_state(backup, "contacts"), "file_id": after_id},
+        "previous": {**_state(other, "contacts"), "file_id": before_id},
+        "comparison": None,
+    }
+    # A backup without contacts says nothing about them: it must not look like they were all deleted.
+    if after is not None and before is not None:
+        answer["comparison"] = compare_contacts(before, after)
+    return answer
 
 
 def _messages(raw: bytes) -> list[dict[str, Any]]:

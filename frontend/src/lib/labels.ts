@@ -12,10 +12,10 @@ export const CATEGORIES: Record<string, { label: string; recovery: string }> = {
   custom: { label: 'Cartelle personalizzate', recovery: 'Completo' },
   contacts: { label: 'Contatti', recovery: 'Completo in formato VCF' },
   calendar: { label: 'Calendari', recovery: 'Eventi in formato ICS' },
-  messages: { label: 'SMS e MMS', recovery: 'Consultazione; reimportazione solo come app SMS predefinita' },
+  messages: { label: 'SMS e MMS', recovery: 'SMS reimportabili sul telefono; MMS solo da consultare' },
   call_log: { label: 'Registro chiamate', recovery: 'Consultazione' },
   app_inventory: { label: 'Elenco applicazioni', recovery: 'Elenco e versioni, senza dati privati' },
-  apks: { label: 'Pacchetti APK', recovery: 'Reinstallazione, senza dati privati' },
+  apks: { label: 'Pacchetti APK', recovery: 'Reinstallazione con conferma, senza dati privati' },
 }
 export const categoryLabel = (key: string) => CATEGORIES[key]?.label ?? key
 

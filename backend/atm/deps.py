@@ -136,6 +136,22 @@ def _published_backup(backup: Annotated[Backup, Depends(_readable_backup)]) -> B
     return backup
 
 
+def _other_backup(
+    other_id: uuid.UUID, backup: Annotated[Backup, Depends(_published_backup)], db: Db
+) -> Backup:
+    """The second backup of a comparison: another published one of the same phone."""
+    other = db.scalar(
+        select(Backup).where(
+            Backup.id == other_id,
+            Backup.device_id == backup.device_id,
+            Backup.status == BackupStatus.PUBLISHED,
+        )
+    )
+    if other is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Backup to compare not found")
+    return other
+
+
 def _owned_backup(backup_id: uuid.UUID, user: Writer, db: Db) -> Backup:
     backup = db.scalar(select(Backup).join(Device).where(Backup.id == backup_id, Device.owner_id == user.id))
     if backup is None:
@@ -158,6 +174,7 @@ ReadableDevice = Annotated[Device, Depends(_readable_device)]
 OwnedDevice = Annotated[Device, Depends(_owned_device)]
 ReadableBackup = Annotated[Backup, Depends(_readable_backup)]
 PublishedBackup = Annotated[Backup, Depends(_published_backup)]
+OtherBackup = Annotated[Backup, Depends(_other_backup)]
 OwnedBackup = Annotated[Backup, Depends(_owned_backup)]
 ReadableVersion = Annotated[FileVersion, Depends(_readable_version)]
 

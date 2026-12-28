@@ -102,6 +102,88 @@ def arrives(phone: Phone, uri: str, text: str, send: Callable[[], object]) -> No
     raise AssertionError(f"{text} never reached {uri}")
 
 
+def screen(phone: Phone) -> str:
+    phone.shell("rm", "-f", "/data/local/tmp/ui.xml")
+    phone.shell("uiautomator", "dump", "/data/local/tmp/ui.xml", check=False)
+    return phone.shell("cat", "/data/local/tmp/ui.xml", check=False)
+
+
+def tap(phone: Phone, *labels: str, seconds: int = 60, scroll: bool = False, beside: str = "") -> None:
+    """Touches the first of these texts that appears, as a person would, once `beside` is on screen too."""
+    seen = ""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        seen = screen(phone)
+        for label in labels if beside.lower() in seen.lower() else ():
+            pattern = rf'text="{re.escape(label)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+            if found := re.search(pattern, seen, re.IGNORECASE):
+                left, top, right, bottom = map(int, found.groups())
+                phone.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+                return
+        if scroll:
+            phone.shell("input", "swipe", "300", "1000", "300", "600", "300")
+        time.sleep(1)
+    raise SystemExit(f"{labels} never appeared:\n{seen}")
+
+
+def sms_holder(phone: Phone) -> str:
+    # The command that answers directly does not exist on Android 12.
+    found = re.search(r"name=android\.app\.role\.SMS\s+holders=(\S+)", phone.shell("dumpsys", "role"))
+    return found[1] if found else ""
+
+
+def restore_apps_and_messages(server: Server, phone: Phone, device: str, backup: str) -> None:
+    """An application and an SMS go away and come back, with the confirmations that Android asks for."""
+    package, own_app = f"{PACKAGE}.test", sms_holder(phone)
+    server.json(
+        "/restores",
+        {
+            "backup_id": backup, "target_device_id": device,
+            "paths": [f"apks/{package}", "data/messages/messages.json"],
+        },
+    )  # fmt: skip
+    # The package of the tests is the application to reinstall, so the restore starts from the app itself.
+    phone.adb("uninstall", package)
+    # Without this Android accepts the deletion and does nothing.
+    phone.shell("appops", "set", "com.android.shell", "WRITE_SMS", "allow")
+    phone.shell("content", "delete", "--uri", "content://sms")
+    phone.shell("appops", "set", "com.android.shell", "WRITE_SMS", "default")
+    assert "Ciao dal test" not in phone.shell("content", "query", "--uri", "content://sms")
+    phone.shell("appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
+    phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
+
+    def report() -> dict[str, Any]:
+        return server.json("/restores")[0]["report"] or {}
+
+    def until(probe: Callable[[], bool], message: str) -> None:
+        for _ in range(60):
+            if probe():
+                return
+            time.sleep(1)
+        raise SystemExit(f"{message}: {report()}")
+
+    tap(phone, "Ripristina")
+    until(lambda: bool(report()), "the restore did not end")
+    assert [app["state"] for app in report()["apps"]] == ["waiting"], report()
+    assert report()["messages"]["state"] == "waiting", report()
+    assert package not in phone.shell("pm", "list", "packages", package)
+
+    tap(phone, "Installa")
+    tap(phone, "Install")  # Android's own question.
+    until(lambda: report()["apps"][0]["state"] == "installed", "the application was not installed")
+    assert package in phone.shell("pm", "list", "packages", package)
+    step("app reinstallata dal backup con la conferma di Android")
+
+    tap(phone, "Importa", scroll=True)
+    tap(phone, "Android Time Machine", beside="Set as default")
+    tap(phone, "Set as default")
+    until(lambda: report()["messages"]["state"] != "waiting", "the messages were not imported")
+    assert report()["messages"]["state"] == "imported", report()
+    assert "Ciao dal test" in phone.shell("content", "query", "--uri", "content://sms")
+    until(lambda: sms_holder(phone) == own_app, "the app for messages did not come back")
+    step(f"SMS importati, app dei messaggi di nuovo {own_app}: {json.dumps(report()['messages'])}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", default="http://127.0.0.1:8080")
@@ -230,6 +312,8 @@ def main() -> None:
     report = next(item for item in server.json("/restores") if item["id"] == restore["id"])
     assert report["report"]["failed"] == [], report
     step(f"ripristino sul telefono: {json.dumps(report['report'])}")
+
+    restore_apps_and_messages(server, phone, device["id"], first["id"])
 
     # Scenario 8: a network that fails during the upload.
     with tempfile.NamedTemporaryFile(suffix=".bin") as file:

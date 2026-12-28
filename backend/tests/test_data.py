@@ -92,3 +92,54 @@ def test_structured_views(tmp_path: Path) -> None:
     assert (second["apps_added"], second["apps_removed"]) == (["org.example.b"], ["org.example.a"])
     overview = web.ok("GET", "/overview")
     assert overview["versions"] == 2 and overview["storage"]["deduplicated_bytes"] > 0
+
+
+def card(name: str, *phones: str, extra: str = "") -> str:
+    numbers = "".join(f"TEL;CELL:{phone}\r\n" for phone in phones)
+    return f"BEGIN:VCARD\r\nVERSION:2.1\r\nFN:{name}\r\n{numbers}{extra}END:VCARD\r\n"
+
+
+def test_contact_comparison(tmp_path: Path) -> None:
+    book = "data/contacts/contacts.vcf"
+    old = [
+        card("Anna Bianchi", "+39 333 1111111"), card("Luca", "0101"), card("Mario", "0202"),
+        card("Mario", "0303"), card("Vecchio nome", "+39 333 4444444"), card("Eliminato", "0505"),
+    ]  # fmt: skip
+    new = [
+        card("Nuovo", "0606"), card("Mario", "0303", "0304"), card("Mario", "0202"),
+        # Written in another way, but the same number.
+        card("Anna Bianchi", "+393331111111"), card("Luca", "0101", extra="ORG:Officina\r\n"),
+        card("Nome nuovo", "333-4444444"),
+    ]  # fmt: skip
+    write(tmp_path, {book: "".join(old).encode()})
+    web = Web()
+    phone = web.pair()
+    first = backup(web, phone, tmp_path)["id"]
+    write(tmp_path, {book: "".join(new).encode()})
+    second = backup(web, phone, tmp_path)["id"]
+
+    result = web.ok("GET", f"/backups/{second}/contacts/diff/{first}")["comparison"]
+    assert [result[key] for key in ("added", "removed", "modified", "unchanged")] == [1, 1, 3, 2]
+    changes = {(item["change"], item["name"]): item for item in result["items"]}
+    assert changes["modified", "Mario"]["previous_index"] == 3
+    assert changes["modified", "Mario"]["fields"] == [
+        {"field": "phones", "before": [], "after": [{"type": "cell", "value": "0304"}]}
+    ]
+    assert changes["modified", "Luca"]["fields"][0]["after"][0]["value"] == "Officina"
+    renamed = changes["modified", "Nome nuovo"]["fields"][0]
+    assert (renamed["field"], renamed["before"][0]["value"]) == ("name", "Vecchio nome")
+    # A deleted contact can still be exported from the backup that has it.
+    lost = changes["removed", "Eliminato"]["previous_index"]
+    assert "FN:Eliminato" in web.http.get(f"/api/v1/backups/{first}/contacts/{lost}/vcf").text
+
+    # Without the category nothing can be said, least of all that every contact was deleted.
+    third = backup(
+        web, phone, tmp_path, categories=[{"category": "contacts", "included": False, "reason": "no"}]
+    )
+    answer = web.ok("GET", f"/backups/{third['id']}/contacts/diff/{second}")
+    assert answer["comparison"] is None and answer["current"]["included"] is False
+    stranger = Web()
+    assert stranger.status("GET", f"/backups/{second}/contacts/diff/{first}") == 404
+    elsewhere = web.pair("Altro telefono")
+    other = backup(web, elsewhere, tmp_path)["id"]
+    assert web.status("GET", f"/backups/{second}/contacts/diff/{other}") == 404

@@ -3,14 +3,17 @@ package org.androidtimemachine.companion
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import java.io.File
 import org.androidtimemachine.companion.data.CompanionDatabase
 import org.androidtimemachine.companion.data.Preferences
 import org.androidtimemachine.companion.net.ServerClient
+import org.androidtimemachine.companion.restore.Staging
 
 class CompanionApp : Application() {
     val preferences by lazy { Preferences(this) }
     val database by lazy { CompanionDatabase.open(this) }
     val server by lazy { ServerClient(preferences) }
+    val staging by lazy { Staging(File(noBackupFilesDir, "restore")) }
 
     override fun onCreate() {
         super.onCreate()

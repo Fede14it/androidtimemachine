@@ -1,7 +1,10 @@
 package org.androidtimemachine.companion.ui
 
 import android.app.Application
+import android.content.Intent
+import android.graphics.drawable.Drawable
 import android.os.Build
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
@@ -9,14 +12,18 @@ import androidx.work.WorkManager
 import java.time.Instant
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.androidtimemachine.companion.BuildConfig
 import org.androidtimemachine.companion.CompanionApp
 import org.androidtimemachine.companion.R
@@ -28,8 +35,16 @@ import org.androidtimemachine.companion.net.EnrollRequest
 import org.androidtimemachine.companion.net.NotAuthorizedException
 import org.androidtimemachine.companion.net.PairingCode
 import org.androidtimemachine.companion.net.Policy
+import org.androidtimemachine.companion.net.RestoreItems
+import org.androidtimemachine.companion.net.RestoredMessages
 import org.androidtimemachine.companion.net.ServerClient
+import org.androidtimemachine.companion.restore.AppInstaller
+import org.androidtimemachine.companion.restore.Confirmations
+import org.androidtimemachine.companion.restore.InstallResult
 import org.androidtimemachine.companion.restore.RestoreWorker
+import org.androidtimemachine.companion.restore.StagedApp
+import org.androidtimemachine.companion.sms.MessageImportWorker
+import org.androidtimemachine.companion.sms.TemporarySmsApp
 import retrofit2.HttpException
 
 enum class Stage { UNPAIRED, PENDING, READY, REVOKED }
@@ -42,11 +57,25 @@ data class UiState(
     val nextRun: Instant? = null,
     val restores: List<String> = emptyList(),
     val folders: Set<String> = emptySet(),
+    val apps: List<PendingApp> = emptyList(),
+    /** Restores with messages to import. */
+    val messages: List<String> = emptyList(),
+    /** Name of the application being installed. */
+    val installing: String? = null,
+    /** The person's own app for messages, when it has to be chosen again. */
+    val smsAppToChoose: String? = null,
 )
+
+class PendingApp(val staged: StagedApp, val label: String, val icon: Drawable?, val error: String?)
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as CompanionApp
     private val work = WorkManager.getInstance(app)
+
+    private val confirmations = Confirmations(app)
+    private val installer = AppInstaller(app)
+    private val installErrors = mutableMapOf<StagedApp, String>()
+    private var askingForSms = false
 
     private val mutableState = MutableStateFlow(
         UiState(
@@ -62,7 +91,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Progress text of the operation that is running or was asked for, or null when there is none. */
     val progress: StateFlow<String?> = work.getWorkInfosFlow(
-        androidx.work.WorkQuery.fromUniqueWorkNames(Schedule.MANUAL, Schedule.PERIODIC, RestoreWorker.WORK),
+        androidx.work.WorkQuery.fromUniqueWorkNames(Schedule.MANUAL, Schedule.PERIODIC, RestoreWorker.WORK, MessageImportWorker.WORK),
     ).map { infos ->
         infos.firstOrNull { it.state == WorkInfo.State.RUNNING }?.let { it.progress.getString(LongWorker.PROGRESS).orEmpty() }
             ?: app.getString(R.string.progress_waiting)
@@ -87,7 +116,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    init {
+        // A restore or an import that ends leaves something else to show.
+        viewModelScope.launch { runs.collect { showConfirmations() } }
+        viewModelScope.launch { progress.map { it == null }.distinctUntilChanged().collect { showConfirmations() } }
+    }
+
     fun refresh() {
+        viewModelScope.launch {
+            // An import interrupted before it started must not keep the place of the person's own app.
+            val importing = work.getWorkInfosForUniqueWorkFlow(MessageImportWorker.WORK).first().any { !it.state.isFinished }
+            if (!importing && !askingForSms && TemporarySmsApp.isDefault(app)) TemporarySmsApp.release(app)
+            showConfirmations()
+        }
         if (!app.server.isPaired) return
         launch {
             val approved = app.server.call { auth -> status(auth) }.status == "approved"
@@ -95,6 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 mutableState.update { it.copy(stage = Stage.PENDING) }
                 return@launch
             }
+            confirmations.send()
             val answer = Schedule.synchronize(app)
             mutableState.update {
                 it.copy(stage = Stage.READY, policy = answer.policy, restores = answer.restores, nextRun = Schedule.nextRun(app))
@@ -111,7 +153,83 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mutableState.update { it.copy(restores = it.restores - id) }
     }
 
+    private suspend fun showConfirmations() {
+        val pending = withContext(Dispatchers.IO) {
+            confirmations.apps().map { staged ->
+                val (label, icon) = installer.describe(staged)
+                PendingApp(staged, label, icon, installErrors[staged])
+            }
+        }
+        val messages = app.staging.messages()
+        if (pending.isEmpty() && messages.isEmpty()) NotificationManagerCompat.from(app).cancel(RestoreWorker.ALERT_CONFIRM)
+        mutableState.update {
+            it.copy(apps = pending, messages = messages, smsAppToChoose = TemporarySmsApp.appToChooseAgain(app))
+        }
+    }
+
+    /** One after the other: Android shows one question at a time, and a no stops the rest. */
+    fun install(apps: List<PendingApp>) {
+        if (mutableState.value.installing != null) return
+        viewModelScope.launch {
+            try {
+                for (pending in apps) {
+                    mutableState.update { it.copy(installing = pending.label) }
+                    installErrors -= pending.staged
+                    val result = confirmations.install(pending.staged)
+                    if (result is InstallResult.Failed) installErrors[pending.staged] = result.reason
+                    showConfirmations()
+                    if (result == InstallResult.Declined) break
+                }
+            } finally {
+                mutableState.update { it.copy(installing = null) }
+            }
+            confirmations.send()
+        }
+    }
+
+    fun discard(pending: PendingApp) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { confirmations.discard(pending.staged) }
+            showConfirmations()
+            confirmations.send()
+        }
+    }
+
+    /** Android's question about the default app for messages, or null if it cannot be asked. */
+    fun askForSms(): Intent? {
+        val question = TemporarySmsApp.request(app)
+        if (question == null) fail(R.string.sms_unavailable) else askingForSms = true
+        return question
+    }
+
+    fun smsAnswered(restoreId: String?) {
+        askingForSms = false
+        if (restoreId != null && TemporarySmsApp.isDefault(app)) {
+            MessageImportWorker.start(app, restoreId)
+        } else {
+            fail(R.string.sms_refused)
+            viewModelScope.launch { TemporarySmsApp.release(app) }
+        }
+    }
+
+    fun discardMessages(restoreId: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                app.staging.record(restoreId, RestoreItems(messages = RestoredMessages("discarded")))
+                app.staging.messages(restoreId)?.delete()
+            }
+            showConfirmations()
+            confirmations.send()
+        }
+    }
+
+    fun keepSmsApp() {
+        app.preferences.previousSmsApp = null
+        mutableState.update { it.copy(smsAppToChoose = null) }
+    }
+
     fun cancelWork() {
+        work.cancelUniqueWork(MessageImportWorker.WORK)
         work.cancelUniqueWork(Schedule.MANUAL)
         work.cancelUniqueWork(RestoreWorker.WORK)
     }

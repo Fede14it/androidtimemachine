@@ -27,6 +27,7 @@
     <string name="unpair_help">I backup sul server restano. Per riprendere dovrai associare di nuovo il telefono.</string>
 
     <string name="backup_now">Esegui backup ora</string>
+    <string name="work_running">Operazione in corso</string>
     <string name="backup_running">Backup in corso</string>
     <string name="backup_last">Ultimo backup: %1$s</string>
     <string name="backup_never">Nessun backup eseguito</string>
@@ -72,6 +73,34 @@
     <string name="restore_no_space">Spazio insufficiente sul telefono</string>
     <string name="restore_ready">Un ripristino attende la tua conferma</string>
     <string name="import_contacts">Importa i contatti ripristinati</string>
+    <string name="restore_confirm">App o messaggi del backup attendono la tua conferma</string>
+
+    <string name="apps_title">App da reinstallare</string>
+    <string name="apps_help">Android ti chiede conferma per ogni app. Tornano senza accessi, chat e impostazioni.</string>
+    <string name="apps_allow">Consenti l’installazione di app</string>
+    <string name="apps_allow_help">Prima di tutto Android vuole che autorizzi questa app a installarne altre.</string>
+    <string name="apps_install">Installa</string>
+    <string name="apps_install_all">Installa tutte (%1$d)</string>
+    <string name="apps_discard">Scarta</string>
+    <string name="apps_installing">Installazione di %1$s</string>
+
+    <string name="sms_title">SMS da importare</string>
+    <string name="sms_help">Android lo permette solo all’app predefinita per i messaggi. Tocca Importa e scegli questa app: al termine torna da sola quella del telefono. Per quei minuti non puoi inviare SMS, e un MMS in arrivo andrebbe perso.</string>
+    <string name="sms_import">Importa</string>
+    <string name="sms_unavailable">Questo dispositivo non gestisce gli SMS.</string>
+    <string name="sms_refused">Senza questa scelta Android non permette di importare gli SMS.</string>
+    <string name="sms_importing">Importazione degli SMS: %1$d di %2$d</string>
+    <string name="sms_imported">SMS: %1$d importati, %2$d già presenti, %3$d non importabili</string>
+    <string name="sms_failed">SMS non importati: %1$s</string>
+    <string name="sms_give_back_title">App dei messaggi da scegliere di nuovo</string>
+    <string name="sms_give_back_help">In App predefinite, alla voce SMS, scegli la tua app dei messaggi.</string>
+    <string name="sms_choose_again">Prima dell’importazione usavi %1$s. Sceglila di nuovo in App predefinite, alla voce SMS.</string>
+    <string name="sms_open_settings">Apri App predefinite</string>
+    <string name="sms_keep">Lascia così</string>
+    <string name="sms_received">SMS da %1$s</string>
+    <string name="sms_not_sent">Messaggio non inviato: è in corso l’importazione degli SMS. Riprova tra poco.</string>
+    <string name="mms_missed_title">MMS non ricevuto</string>
+    <string name="mms_missed">È arrivato un MMS durante l’importazione degli SMS. Chiedi a chi l’ha inviato di mandarlo di nuovo.</string>
 
     <string name="reason_no_file_access">permesso “Accesso a tutti i file” non concesso</string>
     <string name="reason_no_permission">permesso non concesso</string>

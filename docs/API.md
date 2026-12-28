@@ -33,7 +33,7 @@ Per scaricare un file si chiede un link temporaneo con `POST /files/{id}/ticket`
 | Annuncio | `POST /backups/{id}/entries` | Al massimo 2000 file; risponde con i soli contenuti mancanti |
 | Invio | `PUT /backups/{id}/content/{sha256}?offset=N` | Un blocco, con `X-Chunk-SHA256` |
 | Fine | `POST /backups/{id}/commit` | Numero di file ed errori di lettura |
-| Ripristino | `GET /restores/{id}`, `.../files/{file}`, `POST .../report` | Solo per il telefono di destinazione |
+| Ripristino | `GET /restores/{id}`, `.../files/{file}`, `POST .../report`, `POST .../items` | Solo per il telefono di destinazione. `items` aggiorna l'esito di app e SMS confermati dopo |
 
 Regole per chi scrive un altro client:
 

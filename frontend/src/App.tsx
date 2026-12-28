@@ -59,7 +59,7 @@ function Workspace({ onSignedOut }: { onSignedOut: () => void }) {
           <Route path="/contacts" element={<Contacts />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/calls" element={<Calls />} />
-          <Route path="/apps" element={<Apps />} />
+          <Route path="/apps" element={<Apps user={user} />} />
           <Route path="/virtual" element={<Virtual user={user} />} />
           <Route path="/restore" element={<Restore user={user} />} />
           <Route path="/storage" element={<Storage user={user} />} />
