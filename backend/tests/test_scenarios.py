@@ -6,6 +6,8 @@ import os
 import random
 import shutil
 import subprocess
+import threading
+import time
 import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -15,11 +17,12 @@ import pytest
 from atm_agent import Agent, sha256_of
 from fastapi.testclient import TestClient
 from helpers import Web, app, backup, run_jobs, write
+from sqlalchemy import select
 
 from atm.config import get_settings
 from atm.db import session_scope
 from atm.engine import store
-from atm.models import Backup, Device
+from atm.models import Backup, Device, Repository
 from atm.security import decrypt_secret
 
 
@@ -205,6 +208,30 @@ def test_a_large_first_backup_is_archived_in_steps(
     run_jobs()
     assert web.ok("GET", f"/backups/{step['id']}")["integrity"] == "verified"
     assert web.ok("GET", f"/backups/{last['id']}")["integrity"] == "verified"
+
+
+def test_reading_while_the_repository_is_locked(web: Web, phone: Agent, tmp_path: Path) -> None:
+    """A read that has to wait for its turn returns the file, without restic's own messages in it."""
+    write(tmp_path, {"storage/Documents/n.txt": b"contenuto"})
+    result = backup(web, phone, tmp_path)
+    version = web.files(result["id"], "storage/Documents")["n.txt"]["id"]
+    with session_scope() as db:
+        device = uuid.UUID(phone.state["device_id"])
+        restic = store.open_repository(db.scalars(select(Repository).filter_by(device_id=device)).one())
+    locks = restic.path / "locks"
+    held = subprocess.Popen(restic._command("prune"), env=restic._environment(), stdout=subprocess.DEVNULL)
+    while not (left := [lock for lock in locks.iterdir() if len(lock.name) == 64]):
+        assert held.poll() is None
+        time.sleep(0.001)
+    held.kill()  # Its lock stays behind.
+    held.wait()
+    release = threading.Timer(3, lambda: [lock.unlink(missing_ok=True) for lock in left])
+    release.start()
+    try:
+        assert web.content(version) == b"contenuto"
+        assert not release.is_alive()  # It did wait.
+    finally:
+        release.join()
 
 
 def test_a_step_keeps_half_sent_files_and_refuses_a_full_disk(
