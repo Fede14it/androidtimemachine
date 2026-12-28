@@ -15,7 +15,7 @@ telefono Android 15 virtuale, contro il server avviato con Docker Compose.
 | 4 | Secondo backup incrementale | Superato | Superato |
 | 5 | Recupero della versione precedente | Superato | Superato |
 | 6 | Recupero di un file cancellato | Superato | Superato |
-| 7 | Ripresa di un invio interrotto | Superato | Superato: rete tolta durante l'invio |
+| 7 | Ripresa di un invio interrotto | Superato | Superato: rete tolta durante l'invio, ripreso da solo quando torna |
 | 8 | Rilevamento di un backup corrotto | Superato: un repository danneggiato di proposito | Non riguarda l'app |
 | 9 | Ripristino su un secondo dispositivo | Superato | Ripristino sullo stesso telefono superato; su un secondo telefono non provato |
 | 10 | Android virtuale con dati recuperati | | Superato dalla dashboard: 17 file identici, contatti, messaggi, chiamate e 4 app reinstallate senza dati |
@@ -45,7 +45,7 @@ In tutti i casi i file ripristinati sono stati confrontati con gli originali tra
 
 Galaxy M51 senza root con Android 12, server con Docker Desktop su Windows, 28 dicembre 2026. Il collegamento passava
 dal debug wireless (`adb reverse`), quindi le velocità non valgono per un collegamento diretto. L'app inviava ancora un
-file alla volta.
+file alla volta, tranne nell'ultima prova.
 
 | Prova | Risultato |
 | --- | --- |
@@ -55,6 +55,7 @@ file alla volta.
 | Secondo backup senza modifiche | 0 byte inviati, 2 minuti, quasi tutti per la lettura sul telefono |
 | Ripristino di un file modificato | La versione precedente torna accanto a quella nuova, che resta intatta |
 | Batteria | Dal 99% all'89%, senza caricatore |
+| Backup con quattro file alla volta | 745 file nuovi, quasi tutti APK, su 26.391: 15,2 GB in 66 minuti, 3,8 MB/s in media, nessun file illeggibile; un'interruzione, ripresa da sola |
 
 Con Docker Desktop il disco virtuale è cresciuto di circa 11 GB e non si è ristretto dopo lo svuotamento dell'area di
 lavoro.
