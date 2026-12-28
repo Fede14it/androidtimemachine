@@ -37,3 +37,4 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 - App: tutti i permessi sono visibili e si possono concedere in ogni momento, anche dopo un rifiuto.
 - Dispositivi: un permesso che i contenuti scelti non richiedono è indicato come «Non serve» e non più come mancante.
 - Telefoni virtuali: dopo il ritorno a uno snapshot, se Android non risponde il collegamento viene ristabilito.
+- Telefoni virtuali: due rotazioni chieste una dopo l'altra vengono eseguite entrambe; Android poteva perdere la seconda.

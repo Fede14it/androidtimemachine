@@ -47,6 +47,7 @@ CORES = int(os.environ.get("ATM_VIRTUAL_CORES", "2"))
 IDLE_MINUTES = int(os.environ.get("ATM_VIRTUAL_IDLE_MINUTES", "120"))
 BASE_DISK_MB = 6144
 BOOT_SECONDS = 420
+ROTATION_TRIES = 15
 MAX_SNAPSHOTS = 5
 MAX_FILE_BYTES = 512 * 1024**2
 SHARED = "/sdcard/Download"
@@ -114,6 +115,8 @@ class Phone:
         self.uplink: asyncio.subprocess.Process | None = None
         self.task: asyncio.Task[None] | None = None
         self.viewers = 0
+        self.turns = 0
+        self.turning: asyncio.Task[None] | None = None
         self.last_used = time.monotonic()
         self.env = {**ENVIRONMENT, "ANDROID_AVD_HOME": str(folder / "avd")}
 
@@ -225,6 +228,40 @@ class Phone:
             if time.monotonic() > deadline:
                 raise Problem("Android non si è avviato in tempo.")
             await asyncio.sleep(2)
+
+    # --- rotation ------------------------------------------------------------------------------------
+
+    def rotate(self) -> None:
+        """One more turn. While a rotation is under way it only changes which side the phone has to end on."""
+        if self.turning and not self.turning.done():
+            self.turns += 1
+            return
+        self.turns = 1
+        self.turning = asyncio.create_task(self._turn())
+
+    async def _turn(self) -> None:
+        """Android can lose a rotation asked while it still draws the previous one: ask until it is done."""
+        try:
+            start = await self.landscape()
+            for attempt in range(ROTATION_TRIES):
+                turns = self.turns
+                wanted = start ^ (turns % 2 == 1)
+                await self.adb("shell", f"cmd window user-rotation lock {int(wanted)}", timeout=30)
+                await asyncio.sleep(1)
+                if await self.landscape() == wanted and turns == self.turns:
+                    log.info("rotation of %s: landscape %s, attempt %d", self.state["id"], wanted, attempt + 1)
+                    return
+            # Not an error: an app such as the launcher can refuse to turn.
+            log.info("the screen of %s did not turn", self.state["id"])
+        except (Problem, RuntimeError, TimeoutError) as error:
+            log.warning("rotation of %s: %s", self.state["id"], error)
+
+    async def landscape(self) -> bool:
+        display = await self.adb("shell", "dumpsys window displays", timeout=30)
+        found = re.search(r"\bcur=(\d+)x(\d+)", display)
+        if not found:
+            raise RuntimeError("Android does not tell the size of the screen")
+        return int(found[1]) > int(found[2])
 
     def chosen(self) -> list[str]:
         # Phones created before folders could be chosen have them all.
@@ -401,13 +438,11 @@ def _between(message: dict[str, Any], field: str, low: int, high: int) -> int:
 
 
 def control_message(message: dict[str, Any]) -> bytes:
-    """Only touches, keys, text and rotation go through: the rest of scrcpy's protocol is not offered to browsers."""
+    """Only touches, keys and text go through: the rest of scrcpy's protocol is not offered to browsers."""
     kind = message.get("type")
     if kind == "key":
         action, code = _between(message, "action", 0, 1), _between(message, "code", 1, 400)
         return struct.pack(">BBIII", 0, action, code, 0, _between(message, "meta", 0, 0x7FFFFFFF))
-    if kind == "rotate":
-        return b"\x0b"
     if kind == "text":
         text = str(message["text"]).encode()
         if not 0 < len(text) <= 300:
@@ -477,7 +512,11 @@ async def show(phone: Phone, socket: web.WebSocketResponse) -> None:
                 async for message in socket:
                     if message.type == WSMsgType.TEXT:
                         try:
-                            control.write(control_message(json.loads(message.data)))
+                            request = json.loads(message.data)
+                            if request.get("type") == "rotate":
+                                phone.rotate()
+                                continue
+                            control.write(control_message(request))
                         except (ValueError, KeyError, TypeError, AttributeError):
                             continue
                         await control.drain()

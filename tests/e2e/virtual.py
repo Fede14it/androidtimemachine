@@ -147,7 +147,8 @@ def use_the_screen(page: Page, phone_id: str, screenshots: Path) -> None:
     # At the pace of a person: letters sent all in the same instant did not all reach the companion's field.
     page.keyboard.type("scritto dal browser", delay=100)
     until(lambda: "scritto dal browser" in on_screen(), "the text typed in the browser did not arrive")
-    for name, wide in (("landscape", True), ("portrait", False)):
+    # More than once: a rotation asked while Android still draws the previous one can be lost.
+    for name, wide in (("landscape", True), ("portrait", False)) * 3:
         page.get_by_role("button", name="Ruota lo schermo").click()
         until(lambda wide=wide: canvas.evaluate("c => c.width > c.height") == wide, f"no {name} video")
         page.screenshot(path=str(screenshots / f"{name}.png"), full_page=True)
