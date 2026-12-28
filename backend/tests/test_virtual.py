@@ -269,7 +269,6 @@ def test_a_phone_nobody_looks_at_is_powered_off(service: None, tmp_path: Path) -
 
 def test_only_known_controls_are_accepted() -> None:
     assert orchestrator.control_message({"type": "text", "text": "è"}) == b"\x01\x00\x00\x00\x02\xc3\xa8"
-    assert orchestrator.control_message({"type": "rotate"}) == b"\x0b"
     for bad in (
         {"type": "start_app"},
         {"type": "text", "text": ""},
@@ -278,6 +277,38 @@ def test_only_known_controls_are_accepted() -> None:
     ):  # fmt: skip
         with pytest.raises(ValueError):
             orchestrator.control_message(bad)
+
+
+@pytest.mark.parametrize(("presses", "landscape"), [(1, True), (2, False), (3, True)])
+def test_a_rotation_lost_by_android_is_asked_again(
+    presses: int, landscape: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    phone = orchestrator.Phone(tmp_path, {"id": "x"})
+    asked: list[str] = []
+    screen = {"wide": False}
+    sleep = asyncio.sleep
+
+    async def adb(*arguments: str, **_: Any) -> str:
+        await sleep(0)
+        if arguments[1] == "dumpsys window displays":
+            return "init=1080x2400 420dpi cur=" + ("2400x1080" if screen["wide"] else "1080x2400")
+        asked.append(arguments[1])
+        if len(asked) % 2 == 0:  # Android is busy the other times.
+            screen["wide"] = arguments[1].endswith("1")
+        return ""
+
+    async def press() -> None:
+        monkeypatch.setattr(asyncio, "sleep", lambda _: sleep(0))
+        for _ in range(presses):
+            phone.rotate()
+            await sleep(0)
+        assert phone.turning
+        await phone.turning
+
+    monkeypatch.setattr(phone, "adb", adb)
+    asyncio.run(press())
+    assert screen["wide"] == landscape
+    assert len(asked) <= orchestrator.ROTATION_TRIES
 
 
 def test_expired_phones_are_forgotten(service: None, tmp_path: Path) -> None:

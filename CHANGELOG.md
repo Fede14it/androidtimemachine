@@ -32,3 +32,4 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 - La pagina Timeline non si apriva con le versioni recenti di Chrome.
 - Un file letto mentre il server riordina i backup non risulta più danneggiato per errore.
 - Telefoni virtuali: dopo il ritorno a uno snapshot, se Android non risponde il collegamento viene ristabilito.
+- Telefoni virtuali: due rotazioni chieste una dopo l'altra vengono eseguite entrambe; Android poteva perdere la seconda.
