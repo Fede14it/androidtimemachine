@@ -5,11 +5,13 @@ Real virtual phones are tested by tests/e2e/virtual.py, which needs KVM.
 
 import asyncio
 import json
+import shutil
 import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import orchestrator
 import pytest
@@ -28,14 +30,16 @@ TOKEN = "t" * 40
 PACKET = b"\x80" + bytes(11)
 tokens: list[str] = []
 controls: list[bytes] = []
+refreshed: list[str] = []
 
 
 async def _nothing(*_: Any) -> None:
     pass
 
 
-async def _recover(self: orchestrator.Phone, token: str) -> None:
+async def _recover(self: orchestrator.Phone, token: str, *options: str) -> None:
     tokens.append(token)
+    refreshed.extend(options)
     self.update(report={"files": {"expected": 1, "recovered": 1}})
 
 
@@ -59,6 +63,7 @@ def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     orchestrator.PHONES.clear()
     tokens.clear()
     controls.clear()
+    refreshed.clear()
     server = aio.Application(middlewares=[orchestrator.guard])
     server.add_routes(orchestrator.routes)
     loop = asyncio.new_event_loop()
@@ -117,6 +122,8 @@ def test_life_of_a_virtual_phone(service: None, tmp_path: Path) -> None:
     web.ok("POST", f"/virtual/{phone_id}/snapshots/prima/delete")
     assert _wait(web, "running")["snapshots"] == []
 
+    web.ok("POST", f"/virtual/{phone_id}/restart")
+    _wait(web, "running")
     web.ok("POST", f"/virtual/{phone_id}/stop")
     _wait(web, "stopped")
     web.ok("POST", f"/virtual/{phone_id}/start")
@@ -170,8 +177,77 @@ def test_screen_reaches_only_the_owner(service: None, tmp_path: Path) -> None:
                 socket.receive_bytes()
 
 
+def test_refresh_brings_only_the_files_of_the_newest_backup(service: None, tmp_path: Path) -> None:
+    web = Web()
+    agent = web.pair()
+    write(tmp_path / "phone", {"storage/DCIM/a.jpg": b"foto"})
+    first = backup(web, agent, tmp_path / "phone")["id"]
+    phone_id = web.ok("POST", "/virtual", json={"backup_id": first, "name": "x"})["id"]
+    _wait(web, "running")
+    assert web.status("POST", f"/virtual/{phone_id}/refresh") == 409
+    assert refreshed == []
+    second = backup(web, agent, tmp_path / "phone")["id"]
+    assert Web().status("POST", f"/virtual/{phone_id}/refresh") == 404
+    web.ok("POST", f"/virtual/{phone_id}/refresh")
+    assert _wait(web, "running")["backup_id"] == second
+    assert refreshed == ["--only", "files"]
+    started = [n for n in web.ok("GET", "/notifications")["items"] if n["kind"] == "virtual_phone_started"]
+    assert len(started) == 1
+
+
+def test_files_go_in_and_out(service: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    shared = tmp_path / "Download"
+    shared.mkdir()
+
+    async def adb(_: orchestrator.Phone, *arguments: str, **__: float) -> str:
+        if arguments[0] == "push":
+            shutil.copyfile(arguments[1], shared / Path(arguments[2]).name)
+        elif arguments[0] == "pull":
+            shutil.copyfile(shared / Path(arguments[1]).name, arguments[2])
+        elif arguments[1].startswith("cd "):
+            return "\n".join(f"{file.stat().st_size} 5 {file.name}" for file in shared.iterdir())
+        return ""
+
+    monkeypatch.setattr(orchestrator.Phone, "adb", adb)
+    web, stranger = Web(), Web()
+    phone_id = web.ok("POST", "/virtual", json={"backup_id": _backup(web, tmp_path), "name": "x"})["id"]
+    _wait(web, "running")
+    files = f"/virtual/{phone_id}/files"
+    name = "nota è #1?.txt"
+    path = f"{files}/{quote(name)}"
+    assert web.ok("PUT", path, content=b"uno") == {"name": name}
+    # A second file with the same name does not replace the first.
+    assert web.ok("PUT", path, content=b"due!") == {"name": "nota è #1? (1).txt"}
+    assert {file["name"]: file["size"] for file in web.ok("GET", files)} == {name: 3, "nota è #1? (1).txt": 4}
+    assert web.http.get(f"/api/v1{path}").content == b"uno"
+    assert web.status("GET", f"{files}/altro.txt") == 404
+    assert web.status("PUT", f"{files}/{quote('a/b', safe='')}", content=b"") in (404, 405)
+    assert web.status("PUT", f"{files}/{quote('a' + chr(10))}", content=b"") == 409
+    for method in ("GET", "PUT"):
+        assert stranger.status(method, path) == 404
+    monkeypatch.setattr(orchestrator, "MAX_FILE_BYTES", 2)
+    assert web.status("PUT", path, content=b"tre") == 409
+
+
+def test_a_phone_nobody_looks_at_is_powered_off(service: None, tmp_path: Path) -> None:
+    web = Web()
+    web.ok("POST", "/virtual", json={"backup_id": _backup(web, tmp_path), "name": "x"})
+    _wait(web, "running")
+    (phone,) = orchestrator.PHONES.values()
+    assert not phone.idle
+    phone.last_used -= orchestrator.IDLE_MINUTES * 60 + 1
+    phone.viewers = 1
+    assert not phone.idle
+    phone.viewers = 0
+    assert phone.idle
+    with pytest.raises(TimeoutError):
+        asyncio.run(asyncio.wait_for(orchestrator.watch(), 0.3))
+    assert _wait(web, "stopped")
+
+
 def test_only_known_controls_are_accepted() -> None:
     assert orchestrator.control_message({"type": "text", "text": "è"}) == b"\x01\x00\x00\x00\x02\xc3\xa8"
+    assert orchestrator.control_message({"type": "rotate"}) == b"\x0b"
     for bad in (
         {"type": "start_app"},
         {"type": "text", "text": ""},

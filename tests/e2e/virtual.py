@@ -17,10 +17,11 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Locator, Page, sync_playwright
 
 NUMBER = "3331234567"
 CONTACT = "Anna Bianchi"
+PACKAGE = "org.androidtimemachine.companion"
 
 
 class Server:
@@ -99,6 +100,25 @@ def contact_open() -> bool:
     )
 
 
+def bounds_of(attribute: str) -> list[int]:
+    found = re.search(rf'{attribute}[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', on_screen())
+    assert found, f"{attribute} is not on the screen"
+    return [int(value) for value in found.groups()]
+
+
+def tap(canvas: Locator, bounds: list[int]) -> None:
+    left, top, right, bottom = bounds
+    width, height = map(int, shell("wm size").split()[-1].split("x"))
+    box = canvas.bounding_box()
+    assert box
+    canvas.click(
+        position={
+            "x": (left + right) / 2 / width * box["width"],
+            "y": (top + bottom) / 2 / height * box["height"],
+        }
+    )
+
+
 def use_the_screen(page: Page, phone_id: str, screenshots: Path) -> None:
     page.goto("/virtual")
     page.get_by_role("button", name="Mostra lo schermo").click()
@@ -106,30 +126,47 @@ def use_the_screen(page: Page, phone_id: str, screenshots: Path) -> None:
     canvas.wait_for(timeout=60_000)
     shell("am start -W -a android.intent.action.VIEW -d content://com.android.contacts/contacts")
     time.sleep(5)
-    bounds = re.search(rf'text="{CONTACT}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', on_screen())
-    assert bounds, "the recovered contact is not on the screen"
-    left, top, right, bottom = map(int, bounds.groups())
-    width, height = map(int, shell("wm size").split()[-1].split("x"))
+    contact = bounds_of(f'text="{CONTACT}"')
     page.screenshot(path=str(screenshots / "dashboard.png"), full_page=True)
     colours = canvas.evaluate(
         "c => new Set(new Uint32Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer)).size"
     )
     assert colours > 50, "the canvas is empty"
 
-    box = canvas.bounding_box()
-    assert box
     assert not contact_open(), "the contact is already open"
-    canvas.click(
-        position={
-            "x": (left + right) / 2 / width * box["width"],
-            "y": (top + bottom) / 2 / height * box["height"],
-        }
-    )
+    tap(canvas, contact)
     until(contact_open, "a click on the canvas did not open the contact")
     page.screenshot(path=str(screenshots / "contact.png"), full_page=True)
     page.get_by_role("button", name="Home", exact=True).click()
     until(lambda: "auncher" in foreground(), "the Home button did not work")
     print("✓ schermo nel browser: video, tocco e tasti", flush=True)
+
+    shell(f"am start -W -n {PACKAGE}/.ui.MainActivity")
+    time.sleep(5)
+    tap(canvas, bounds_of('class="android.widget.EditText"'))
+    # At the pace of a person: letters sent all in the same instant did not all reach the companion's field.
+    page.keyboard.type("scritto dal browser", delay=100)
+    until(lambda: "scritto dal browser" in on_screen(), "the text typed in the browser did not arrive")
+    for name, wide in (("landscape", True), ("portrait", False)):
+        page.get_by_role("button", name="Ruota lo schermo").click()
+        until(lambda wide=wide: canvas.evaluate("c => c.width > c.height") == wide, f"no {name} video")
+        page.screenshot(path=str(screenshots / f"{name}.png"), full_page=True)
+    print("✓ testo dalla tastiera e rotazione", flush=True)
+
+
+def exchange_files(page: Page) -> None:
+    name, content = "prova è #1.txt", b"dal browser"
+    page.get_by_role("button", name="Scambia file").click()
+    page.locator("input[type=file]").set_input_files(
+        {"name": name, "mimeType": "text/plain", "buffer": content}
+    )
+    save = page.get_by_role("button", name=f"Scarica {name}")
+    save.wait_for()
+    assert shell(f"cat '/sdcard/Download/{name}'") == content.decode()
+    with page.expect_download() as download:
+        save.click()
+    assert Path(download.value.path()).read_bytes() == content
+    print("✓ file inviato al telefono e riscaricato", flush=True)
 
 
 def main() -> None:
@@ -175,6 +212,7 @@ def main() -> None:
         page.get_by_role("link", name="Ambienti virtuali").wait_for()
         try:
             use_the_screen(page, phone_id, options.screenshots)
+            exchange_files(page)
         except Exception:
             page.screenshot(path=str(options.screenshots / "failure.png"), full_page=True)
             print("On the phone:", re.findall(r'(?:text|content-desc)="([^"]+)"', on_screen()), flush=True)
@@ -193,18 +231,35 @@ def main() -> None:
     server.wait(phone_id, "stopped", 3)
     server("POST", f"/virtual/{phone_id}/start")
     server.wait(phone_id, "running", 8)
+    server("POST", f"/virtual/{phone_id}/restart")
+    server.wait(phone_id, "running", 8)
     assert shell("cat /sdcard/Download/resta.txt") == "resta"
     names = shell("content query --uri content://com.android.contacts/contacts --projection display_name")
     assert CONTACT in names
     server("DELETE", f"/virtual/{phone_id}")
-    print("✓ spento, riacceso con gli stessi dati, eliminato", flush=True)
+    print("✓ spento, riacceso e riavviato con gli stessi dati, eliminato", flush=True)
 
-    body |= {"name": "Telefono di emergenza", "network": True, "expires_hours": None}
+    newest, previous = server("GET", "/backups?published_only=true&limit=2")
+    body |= {
+        "backup_id": previous["id"], "name": "Telefono di emergenza", "network": True, "expires_hours": None
+    }  # fmt: skip
     phone_id = server("POST", "/virtual", body)["id"]
     assert server.wait(phone_id, "running")["report"]["files"]["recovered"] > 0
     until(reaches_internet, "the phone with network does not reach the Internet", 60)
-    server("DELETE", f"/virtual/{phone_id}")
     print("✓ telefono di emergenza con Internet", flush=True)
+
+    assert "grande.bin" not in shell("ls /sdcard/Download")
+    shell("echo mio > /sdcard/Download/mio.txt")
+    server("POST", f"/virtual/{phone_id}/refresh")
+    phone = server.wait(phone_id, "running")
+    assert phone["backup_id"] == newest["id"] and not phone["error"], phone
+    files = phone["report"]["files"]
+    assert files["recovered"] == files["expected"], files
+    assert {"grande.bin", "mio.txt"} <= set(shell("ls /sdcard/Download").split())
+    names = shell("content query --uri content://com.android.contacts/contacts --projection display_name")
+    assert names.count(CONTACT) == 1, names
+    server("DELETE", f"/virtual/{phone_id}")
+    print("✓ file del telefono di emergenza aggiornati all'ultimo backup", flush=True)
 
 
 if __name__ == "__main__":

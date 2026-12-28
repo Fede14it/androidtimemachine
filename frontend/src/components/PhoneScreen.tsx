@@ -1,4 +1,4 @@
-import { ArrowLeft, Circle, Power, Square, Volume1, Volume2 } from 'lucide-react'
+import { ArrowLeft, Circle, Power, RotateCw, Square, Volume1, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui'
@@ -130,6 +130,7 @@ export function PhoneScreen({ id }: { id: string }) {
       </div>
       <div className="flex flex-wrap justify-center gap-1">
         {BUTTONS.map(([label, code, Icon]) => <Button key={code} variant="ghost" size="icon" aria-label={t(label)} title={t(label)} onClick={() => press(code)}><Icon /></Button>)}
+        <Button variant="ghost" size="icon" aria-label={t('Ruota lo schermo')} title={t('Ruota lo schermo')} onClick={() => send({ type: 'rotate' })}><RotateCw /></Button>
       </div>
       <p className="text-xs text-muted">{t('Tocca lo schermo per scrivere con la tastiera del computer.')}</p>
     </div>

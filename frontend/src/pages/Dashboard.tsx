@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, CalendarClock, CheckCircle2, HardDrive, History, Layers, ShieldCheck, Smartphone } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, HardDrive, History, Layers, MonitorSmartphone, ShieldCheck, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -39,6 +39,8 @@ function HistoryChart({ data, field, color, format, name }: {
 export default function Dashboard() {
   const { t } = useTranslation()
   const query = useQuery({ queryKey: ['overview'], queryFn: () => api<Overview>('/overview'), refetchInterval: 60_000 })
+  const virtual = useQuery({ queryKey: ['virtual'], queryFn: () => api<{ available: boolean; reason: string | null; phones: { status: string }[] }>('/virtual'), refetchInterval: 60_000 })
+  const phones = virtual.data?.phones ?? []
   return (
     <Page title={t('Dashboard')}>
       <Loaded query={query}>
@@ -63,6 +65,9 @@ export default function Dashboard() {
                 <Stat icon={Layers} label={t('Risparmio da deduplicazione')} value={formatBytes(data.storage.deduplicated_bytes)} detail={t('Dati ripetuti tra le versioni')} />
                 <Stat icon={Layers} label={t('Rapporto di compressione')} value={data.storage.compression_ratio ? `${data.storage.compression_ratio.toLocaleString('it-IT', { maximumFractionDigits: 2 })}×` : '—'} detail={t('Foto e video sono già compressi')} />
                 <Stat icon={ShieldCheck} label={t('Integrità')} value={corrupt ? `${corrupt} ${t('danneggiati')}` : data.versions ? t('Nessun problema') : '—'} detail={`${verified} ${t('versioni verificate')}, ${data.integrity.verified ?? 0} ${t('per intero')}`} />
+                {virtual.data && virtual.data.reason !== 'not_configured' && (
+                  <Stat icon={MonitorSmartphone} label={t('Telefoni virtuali accesi')} value={virtual.data.available ? phones.filter((p) => !['stopped', 'failed', 'missing'].includes(p.status)).length : '—'} detail={virtual.data.available ? `${t('su')} ${phones.length} ${t('creati')}` : t('Il servizio non risponde')} />
+                )}
               </div>
               {data.history.length === 0 ? (
                 <Card><Empty icon={History} title={t('Ancora nessun backup')}>{t('Associa un telefono e avvia il primo backup: qui compariranno trasferimenti e velocità.')}</Empty></Card>

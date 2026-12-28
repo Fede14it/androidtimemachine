@@ -81,6 +81,7 @@ export async function api<T = void>(path: string, method = 'GET', body?: unknown
   return answer.status === 204 ? (undefined as T) : answer.json()
 }
 
+export const apiUpload = (path: string, file: Blob) => send(path, { method: 'PUT', body: file })
 export const apiBlob = async (path: string) => (await send(path, {})).blob()
 
 export async function login(username: string, password: string) {

@@ -4,12 +4,15 @@ import asyncio
 import uuid
 from datetime import timedelta
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from starlette.background import BackgroundTask
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
@@ -19,6 +22,7 @@ from atm.db import session_scope
 from atm.deps import CurrentUser, Db, Writer, audit, readable_devices
 from atm.engine.snapshot import versions_at
 from atm.models import Backup, BackupStatus, Device, FileVersion, VirtualPhone, utcnow
+from atm.notify import notify
 from atm.security import issue_jwt
 
 router = APIRouter(prefix="/api/v1/virtual", tags=["virtual"])
@@ -40,17 +44,29 @@ def _headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {token.get_secret_value() if token else ''}"}
 
 
-def _call(method: str, path: str, body: Any = None, timeout: float = 15) -> Any:
+def _address(path: str) -> str:
     base = get_settings().virtual_url
     if base is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Il servizio dei telefoni virtuali non è configurato.")
+    return base.rstrip("/") + path
+
+
+def _silent(exc: httpx.HTTPError) -> HTTPException:
+    return HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "Il servizio dei telefoni virtuali non risponde.")
+
+
+def _call(method: str, path: str, body: Any = None, timeout: float = 15) -> Any:
     try:
         answer = httpx.request(
-            method, base.rstrip("/") + path, json=body, headers=_headers(), timeout=timeout, trust_env=False
+            method, _address(path), json=body, headers=_headers(), timeout=timeout, trust_env=False
         )
     except httpx.HTTPError as exc:
-        message = "Il servizio dei telefoni virtuali non risponde."
-        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, message) from exc
+        raise _silent(exc) from exc
+    _check(answer)
+    return answer.json() if answer.content else None
+
+
+def _check(answer: httpx.Response) -> None:
     if answer.status_code == 409:
         raise HTTPException(status.HTTP_409_CONFLICT, answer.json()["detail"])
     if answer.status_code == 404:
@@ -58,7 +74,6 @@ def _call(method: str, path: str, body: Any = None, timeout: float = 15) -> Any:
     if not answer.is_success:
         message = f"Il servizio dei telefoni virtuali ha risposto {answer.status_code}."
         raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, message)
-    return answer.json() if answer.content else None
 
 
 def _owned_phone(phone_id: uuid.UUID, user: Writer, db: Db) -> VirtualPhone:
@@ -69,6 +84,7 @@ def _owned_phone(phone_id: uuid.UUID, user: Writer, db: Db) -> VirtualPhone:
 
 
 OwnedPhone = Annotated[VirtualPhone, Depends(_owned_phone)]
+SERVICE = ("free_disk_bytes", "max_running", "android_api", "idle_minutes")
 STATE = ("status", "step", "error", "report", "snapshots")
 
 
@@ -93,9 +109,7 @@ def list_phones(user: CurrentUser, db: Db) -> dict[str, Any]:
     return {
         "available": service is not None,
         "reason": None if service else "unreachable",
-        "service": {key: service[key] for key in ("free_disk_bytes", "max_running", "android_api")}
-        if service
-        else None,
+        "service": {key: service[key] for key in SERVICE} if service else None,
         "phones": [
             {
                 **{field: getattr(phone, field) for field in fields},
@@ -110,6 +124,22 @@ def list_phones(user: CurrentUser, db: Db) -> dict[str, Any]:
     }
 
 
+def _files_bytes(db: Db, backup: Backup) -> int:
+    total = db.scalar(
+        select(func.coalesce(func.sum(FileVersion.size), 0)).where(
+            versions_at(backup.device_id, backup.seq or 0), FileVersion.path.startswith("storage/")
+        )
+    )
+    return int(total or 0)
+
+
+def _announce(db: Db, phone: VirtualPhone) -> None:
+    notify(
+        db, "virtual_phone_started", f"Telefono virtuale «{phone.name}» avviato",
+        body="Collegato a Internet." if phone.network else "Senza rete.", user_id=phone.user_id,
+    )  # fmt: skip
+
+
 @router.post("", status_code=201)
 def create_phone(body: PhoneBody, request: Request, user: Writer, db: Db) -> dict[str, Any]:
     backup = db.scalar(select(Backup).join(Device).where(Backup.id == body.backup_id, readable_devices(user)))
@@ -117,11 +147,6 @@ def create_phone(body: PhoneBody, request: Request, user: Writer, db: Db) -> dic
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Backup not found")
     if backup.status != BackupStatus.PUBLISHED or backup.seq is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Backup has no available content")
-    files_bytes = db.scalar(
-        select(func.coalesce(func.sum(FileVersion.size), 0)).where(
-            versions_at(backup.device_id, backup.seq), FileVersion.path.startswith("storage/")
-        )
-    )
     expires_at = utcnow() + timedelta(hours=body.expires_hours) if body.expires_hours else None
     phone = VirtualPhone(
         user_id=user.id, backup_id=backup.id, name=body.name, network=body.network, expires_at=expires_at
@@ -130,9 +155,10 @@ def create_phone(body: PhoneBody, request: Request, user: Writer, db: Db) -> dic
     db.flush()
     _call("POST", "/phones", {
         "id": str(phone.id), "backup": str(backup.id), "network": body.network,
-        "files_bytes": int(files_bytes or 0), "expires_at": expires_at.timestamp() if expires_at else None,
+        "files_bytes": _files_bytes(db, backup), "expires_at": expires_at.timestamp() if expires_at else None,
         "token": issue_jwt("recovery", user.id, RECOVERY_LIFETIME, backup=str(backup.id)),
     })  # fmt: skip
+    _announce(db, phone)
     audit(
         db,
         request,
@@ -146,11 +172,46 @@ def create_phone(body: PhoneBody, request: Request, user: Writer, db: Db) -> dic
     return {"id": phone.id}
 
 
+@router.post("/{phone_id}/refresh", status_code=202)
+def refresh_phone(phone: OwnedPhone, request: Request, user: CurrentUser, db: Db) -> None:
+    """Files of the newest backup of the same device. Applications and their sessions are left alone."""
+    current = db.get_one(Backup, phone.backup_id)
+    newest = db.scalar(
+        select(Backup)
+        .join(Device)
+        .where(
+            Backup.device_id == current.device_id,
+            Backup.status == BackupStatus.PUBLISHED,
+            Backup.seq.is_not(None),
+            readable_devices(user),
+        )
+        .order_by(Backup.seq.desc())
+        .limit(1)
+    )
+    if newest is None or newest.id == current.id:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Il telefono virtuale ha già i file dell'ultimo backup."
+        )
+    _call("POST", f"/phones/{phone.id}/refresh", {
+        "backup": str(newest.id), "files_bytes": _files_bytes(db, newest),
+        "token": issue_jwt("recovery", user.id, RECOVERY_LIFETIME, backup=str(newest.id)),
+    })  # fmt: skip
+    phone.backup_id = newest.id
+    audit(db, request, user.username, "virtual_phone_refreshed", phone.id, backup=str(newest.id))
+    db.commit()
+
+
 @router.post("/{phone_id}/{action}", status_code=202)
 def change_phone(
-    phone: OwnedPhone, action: Literal["start", "stop"], request: Request, user: CurrentUser, db: Db
+    phone: OwnedPhone,
+    action: Literal["start", "stop", "restart"],
+    request: Request,
+    user: CurrentUser,
+    db: Db,
 ) -> None:
     _call("POST", f"/phones/{phone.id}/{action}")
+    if action != "stop":
+        _announce(db, phone)
     audit(db, request, user.username, f"virtual_phone_{action}", phone.id)
     db.commit()
 
@@ -173,6 +234,47 @@ def snapshot(phone: OwnedPhone, name: str, action: Literal["save", "load", "dele
     if not name.replace("-", "").isalnum() or not name.isascii():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid snapshot name")
     _call("POST", f"/phones/{phone.id}/snapshots/{name}/{action}", timeout=600)
+
+
+@router.get("/{phone_id}/files")
+def list_files(phone: OwnedPhone) -> Any:
+    """What is in the phone's Download folder, the only one used to exchange files."""
+    return _call("GET", f"/phones/{phone.id}/files")
+
+
+@router.put("/{phone_id}/files/{name}", status_code=201)
+async def upload_file(phone: OwnedPhone, name: str, request: Request) -> Any:
+    url = _address(f"/phones/{phone.id}/files/{quote(name, safe='')}")
+    async with httpx.AsyncClient(trust_env=False, timeout=600) as client:
+        try:
+            answer = await client.put(url, content=request.stream(), headers=_headers())
+        except httpx.HTTPError as exc:
+            raise _silent(exc) from exc
+    _check(answer)
+    return answer.json()
+
+
+@router.get("/{phone_id}/files/{name}")
+async def download_file(phone: OwnedPhone, name: str) -> StreamingResponse:
+    url = _address(f"/phones/{phone.id}/files/{quote(name, safe='')}")
+    client = httpx.AsyncClient(trust_env=False, timeout=600)
+    try:
+        answer = await client.send(client.build_request("GET", url, headers=_headers()), stream=True)
+        if not answer.is_success:
+            await answer.aread()
+        _check(answer)
+    except httpx.HTTPError as exc:
+        await client.aclose()
+        raise _silent(exc) from exc
+    except HTTPException:
+        await client.aclose()
+        raise
+    return StreamingResponse(
+        answer.aiter_raw(),
+        media_type="application/octet-stream",
+        headers={"Content-Length": answer.headers["Content-Length"]},
+        background=BackgroundTask(client.aclose),
+    )
 
 
 def _may_watch(phone_id: uuid.UUID, user_id: uuid.UUID) -> bool:
