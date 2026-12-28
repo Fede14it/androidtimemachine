@@ -11,7 +11,7 @@ l'isolamento.
 | --- | --- |
 | CPU | 2 o 4 core, tipo `host` |
 | RAM | 4 GB |
-| Disco | 40 GB più lo spazio di lavoro per il primo backup |
+| Disco | 80 GB, di cui 40 per l'area di lavoro; i repository a parte |
 | Rete | La LAN da cui il telefono o il reverse proxy lo raggiungono |
 
 I repository possono stare sul NAS: vedi [TRUENAS](TRUENAS.md). Inserisci la VM nei normali backup di Proxmox, ma

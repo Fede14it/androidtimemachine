@@ -1,6 +1,6 @@
 # Prove eseguite
 
-Aggiornato al 27 dicembre 2026. Le prove automatiche si ripetono a ogni modifica (`.github/workflows/ci.yml`).
+Aggiornato al 28 dicembre 2026. Le prove automatiche si ripetono a ogni modifica (`.github/workflows/ci.yml`).
 
 ## Scenari di accettazione
 
@@ -30,10 +30,28 @@ In tutti i casi i file ripristinati sono stati confrontati con gli originali tra
 | --- | --- |
 | Backend | Test con PostgreSQL, Valkey e restic reali: isolamento tra utenti, ruoli, sessioni, limiti ai tentativi, percorsi malevoli, retention, OIDC con provider simulato, webhook, SMTP e metriche con server locali |
 | Dashboard | Tutte le 17 pagine aperte in Chromium, tema scuro e chiaro, larghezza da telefono, associazione completa, aggiornamento in tempo reale |
-| Telefoni virtuali | Android 15 in emulatore, usato da Chrome: video, tocco e tasto Home; nessun accesso a Internet senza rete; porte di ADB chiuse all'esterno; snapshot salvato, ripreso ed eliminato; dati conservati dopo lo spegnimento; telefono di emergenza con Internet. Scadenza provata senza emulatore |
+| Telefoni virtuali | Android 15 in emulatore, usato da Chrome: video, tocco e tasto Home; nessun accesso a Internet senza rete; porte di ADB chiuse all'esterno; snapshot salvato, ripreso ed eliminato; dati conservati dopo lo spegnimento; testo dalla tastiera, rotazione, scambio di file, riavvio, telefono di emergenza con Internet e aggiornato all'ultimo backup. Scadenza provata senza emulatore |
 | Docker Compose | Avvio da zero, controlli di salute, copia e ricostruzione |
 | Copia esterna | Cartella locale. Lo script rifiuta di sovrascrivere un'installazione esistente |
 | App | Test unitari di formati, cartelle, esclusioni, percorsi e pianificazione; lint di Android |
+
+## Prova su un telefono vero
+
+Galaxy M51 senza root con Android 12, server con Docker Desktop su Windows, 28 dicembre 2026. Il collegamento passava
+dal debug wireless (`adb reverse`), quindi le velocità non valgono per un collegamento diretto. L'app inviava ancora un
+file alla volta.
+
+| Prova | Risultato |
+| --- | --- |
+| Primo backup di tutti i file accessibili | 25.646 file, 22 GB, 87 minuti, nessun errore; 10 file a caso identici agli originali |
+| Backup a tappe | 3 tappe intermedie da circa 6,5 GB e quella finale completa |
+| Velocità | 4,2 MB/s in media; 4-14 MB/s con foto e video, circa 11 file al secondo con i file piccoli |
+| Secondo backup senza modifiche | 0 byte inviati, 2 minuti, quasi tutti per la lettura sul telefono |
+| Ripristino di un file modificato | La versione precedente torna accanto a quella nuova, che resta intatta |
+| Batteria | Dal 99% all'89%, senza caricatore |
+
+Con Docker Desktop il disco virtuale è cresciuto di circa 11 GB e non si è ristretto dopo lo svuotamento dell'area di
+lavoro.
 
 ## Prove che richiedono altro hardware o accessi
 

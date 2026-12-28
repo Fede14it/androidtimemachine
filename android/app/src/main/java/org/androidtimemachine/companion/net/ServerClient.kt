@@ -54,6 +54,9 @@ interface CompanionApi {
     @POST("api/device/v1/backups/{id}/commit")
     suspend fun commit(@Header("Authorization") auth: String, @Path("id") id: String, @Body body: CommitRequest): Response<ResponseBody>
 
+    @GET("api/device/v1/backups/{id}")
+    suspend fun backup(@Header("Authorization") auth: String, @Path("id") id: String): BackupState
+
     @GET("api/device/v1/restores/{id}")
     suspend fun restorePlan(@Header("Authorization") auth: String, @Path("id") id: String): RestorePlan
 

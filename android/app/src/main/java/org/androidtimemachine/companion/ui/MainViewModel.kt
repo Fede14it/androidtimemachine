@@ -60,11 +60,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val runs: StateFlow<List<Run>> =
         app.database.runs().recent().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Progress text of the running operation, or null when nothing runs. */
+    /** Progress text of the operation that is running or was asked for, or null when there is none. */
     val progress: StateFlow<String?> = work.getWorkInfosFlow(
         androidx.work.WorkQuery.fromUniqueWorkNames(Schedule.MANUAL, Schedule.PERIODIC, RestoreWorker.WORK),
     ).map { infos ->
         infos.firstOrNull { it.state == WorkInfo.State.RUNNING }?.let { it.progress.getString(LongWorker.PROGRESS).orEmpty() }
+            ?: app.getString(R.string.progress_waiting)
+                .takeIf { infos.any { it.state == WorkInfo.State.ENQUEUED && Schedule.MANUAL in it.tags } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun pair(qr: String) {
@@ -101,7 +103,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun backupNow() {
-        Schedule.runNow(app)
+        Schedule.runNow(app, wifiOnly = state.value.policy?.wifiOnly ?: true)
     }
 
     fun startRestore(id: String) {

@@ -78,6 +78,8 @@ data class StartRequest(val trigger: String, val categories: List<CategoryState>
 data class StartResponse(
     @SerialName("backup_id") val backupId: String,
     @SerialName("max_chunk_bytes") val maxChunkBytes: Int,
+    /** New content after which the server wants to archive what it has, before receiving more. */
+    @SerialName("checkpoint_bytes") val checkpointBytes: Long = Long.MAX_VALUE,
 )
 
 @Serializable
@@ -93,7 +95,14 @@ data class FileEntry(
 data class EntriesRequest(val entries: List<FileEntry>)
 
 @Serializable
-data class UploadPlan(val uploads: List<Upload>)
+data class UploadPlan(
+    val uploads: List<Upload>,
+    /** Received by an earlier, interrupted backup and not archived yet. */
+    @SerialName("waiting_bytes") val waitingBytes: Long = 0,
+)
+
+@Serializable
+data class BackupState(val status: String, val error: String? = null)
 
 @Serializable
 data class Upload(val sha256: String, val offset: Long)
@@ -108,6 +117,7 @@ data class ClientError(val path: String, val error: String)
 data class CommitRequest(
     @SerialName("file_count") val fileCount: Int,
     val errors: List<ClientError>,
+    val partial: Boolean = false,
 )
 
 @Serializable

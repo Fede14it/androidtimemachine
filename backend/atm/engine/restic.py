@@ -53,7 +53,12 @@ class ResticRepository:
     def _environment(self) -> dict[str, str]:
         # The password goes through the environment: command lines are visible to every local user.
         keep = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "TZ")}
-        return keep | {"RESTIC_REPOSITORY": str(self.path), "RESTIC_PASSWORD": self._password}
+        return keep | {
+            "RESTIC_REPOSITORY": str(self.path),
+            "RESTIC_PASSWORD": self._password,
+            # The output is kept in memory: at the default 60 lines a second hours of backup would fill it.
+            "RESTIC_PROGRESS_FPS": "0.1",
+        }
 
     def _run(self, *args: str, cwd: Path | None = None) -> str:
         result = subprocess.run(
@@ -110,8 +115,12 @@ class ResticRepository:
     def _dump(self, *args: str) -> Iterator[IO[bytes]]:
         # A file and not a pipe for stderr: a full pipe that nobody reads would block restic.
         with tempfile.TemporaryFile() as errors:
+            # Quiet, or the notice that it is waiting for a lock would end up inside the file.
             process = subprocess.Popen(
-                self._command(*args), env=self._environment(), stdout=subprocess.PIPE, stderr=errors
+                self._command("--quiet", *args),
+                env=self._environment(),
+                stdout=subprocess.PIPE,
+                stderr=errors,
             )
             assert process.stdout is not None  # noqa: S101
             try:

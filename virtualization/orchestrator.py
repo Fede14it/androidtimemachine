@@ -205,7 +205,7 @@ class Phone:
             "1\n/sdcard/DCIM", BOOT_SECONDS,
         )  # fmt: skip
         await self.adb("push", str(DATA / "scrcpy-server"), "/data/local/tmp/scrcpy-server.jar")
-        # Nobody turns this phone in their hands: left on, the sensor would undo the rotation asked by the viewer.
+        # Nobody turns this phone in their hands: the sensor would only undo a requested rotation.
         await self.adb(
             "shell",
             "wm dismiss-keyguard; svc power stayon true; settings put system accelerometer_rotation 0",
@@ -226,6 +226,11 @@ class Phone:
                 raise Problem("Android non si è avviato in tempo.")
             await asyncio.sleep(2)
 
+    def chosen(self) -> list[str]:
+        # Phones created before folders could be chosen have them all.
+        folders = self.state.get("folders")
+        return [] if folders is None else ["--folders", json.dumps(folders)]
+
     async def recover(self, token: str, *options: str) -> None:
         report = self.folder / "report.json"
         report.unlink(missing_ok=True)
@@ -236,7 +241,7 @@ class Phone:
         }  # fmt: skip
         process = await asyncio.create_subprocess_exec(
             sys.executable, str(HERE / "recover.py"), "--server", SERVER, "--backup", self.state["backup"],
-            "--report", str(report), *options, env=environment, stdout=asyncio.subprocess.DEVNULL,
+            "--report", str(report), *options, *self.chosen(), env=environment, stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.PIPE,
         )  # fmt: skip
         try:
@@ -366,10 +371,19 @@ class Phone:
         await self.kill()
         shutil.rmtree(self.folder)
 
+    async def answer(self) -> str:
+        """Android's answer after a snapshot was loaded, which can leave adb with a dead connection."""
+        try:
+            return await self.adb("wait-for-device", "shell", "getprop sys.boot_completed", timeout=15)
+        except (RuntimeError, TimeoutError) as error:
+            log.warning("no answer from Android, restarting adb: %r", error)
+            await run(*self.inside("adb", "kill-server"), env=self.env, timeout=10)
+            raise
+
     async def snapshot(self, action: str, name: str) -> None:
         await self.console("avd", "snapshot", action, name)
         if action == "load":
-            await self.wait_for(lambda: self.adb("shell", "getprop sys.boot_completed", timeout=15), "1", 60)
+            await self.wait_for(self.answer, "1", 120)
             # The snapshot brings back the clock of when it was taken.
             await self.adb("root")
             await self.adb("wait-for-device", timeout=60)
@@ -513,7 +527,7 @@ async def status(_: web.Request) -> web.Response:
     free = shutil.disk_usage(DATA).free
     return web.json_response({
         "free_disk_bytes": free, "max_running": MAX_RUNNING, "android_api": int(API_LEVEL),
-        "idle_minutes": IDLE_MINUTES,
+        "idle_minutes": IDLE_MINUTES, "max_files_bytes": max(0, (free - BASE_DISK_MB * 1024**2) * 4 // 13),
         "phones": [phone.state for phone in PHONES.values()],
     })  # fmt: skip
 
@@ -536,7 +550,7 @@ async def create(request: web.Request) -> web.Response:
     folder.mkdir(parents=True)
     phone = PHONES[phone_id] = Phone(folder, {
         "id": phone_id, "backup": backup, "network": bool(body["network"]), "expires_at": body["expires_at"],
-        "disk_mb": disk_mb, "status": "creating", "step": None, "error": None, "report": None, "snapshots": [],
+        "folders": body["folders"], "disk_mb": disk_mb, "status": "creating", "step": None, "error": None, "report": None, "snapshots": [],
     })  # fmt: skip
     phone.begin("creating", lambda: phone.first_start(body["token"]), "running")
     return web.json_response(phone.state, status=201)

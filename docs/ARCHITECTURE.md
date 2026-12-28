@@ -66,6 +66,16 @@ Questa scorciatoia è sicura solo se restic è d'accordo su quali file siano inv
 devono coincidere esattamente con quelli attesi. In caso contrario lo snapshot viene eliminato e il backup
 risulta non riuscito.
 
+### Molti dati nuovi: le tappe
+
+Finché non è archiviato, un contenuto occupa l'area di lavoro in chiaro. Con un primo backup di centinaia di gigabyte
+servirebbe il doppio dello spazio. Per questo il server indica al telefono quanto può inviare prima di fermarsi:
+`ATM_CHECKPOINT_BYTES`, o meno se il disco è quasi pieno. Il telefono chiude allora un backup parziale, attende che sia
+archiviato e ricomincia: i file già archiviati costano solo il loro annuncio.
+
+In un backup parziale il server aggiunge i file del backup precedente che il telefono non ha ancora dichiarato, così
+nessuno risulta eliminato per errore, e toglie quelli dichiarati ma non ancora arrivati.
+
 ## Database
 
 ```mermaid

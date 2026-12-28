@@ -15,3 +15,16 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 - Telefoni virtuali dalla dashboard: recupero di un backup in un Android isolato, schermo nel browser, snapshot.
 - Telefoni virtuali: rotazione, scambio di file, riavvio, aggiornamento ai file dell'ultimo backup, spegnimento per
   inattività, notifica di avvio e riepilogo nella dashboard.
+- Backup a tappe: un telefono con centinaia di gigabyte non richiede più il doppio dello spazio sul server.
+- Telefoni virtuali: scelta delle cartelle da copiare.
+
+### Modificato
+
+- L'app invia fino a quattro file insieme e legge i successivi nel frattempo: con molti file piccoli
+  il primo backup dura molto meno.
+- Il backup avviato a mano rispetta «solo Wi-Fi», e le interruzioni di Android non esauriscono i tentativi.
+
+### Corretto
+
+- Un file letto mentre il server riordina i backup non risulta più danneggiato per errore.
+- Telefoni virtuali: dopo il ritorno a uno snapshot, se Android non risponde il collegamento viene ristabilito.

@@ -103,7 +103,8 @@ Lo script si rifiuta di lavorare su un telefono vero.
 
 - Lo schermo richiede HTTPS e un browser con WebCodecs (Chrome, Edge, Safari o Firefox recenti). Non c'è audio.
 - Durante la copia i file occupano fino a tre volte il loro spazio sulla macchina. Se non basta, la creazione viene
-  rifiutata.
+  rifiutata. Alla creazione si scelgono le cartelle: con un telefono molto pieno conviene lasciare fuori foto e video,
+  che restano consultabili nel backup.
 - Un'applicazione con solo codice ARM può funzionare grazie alla traduzione delle immagini Google, ma non è garantito.
 - App bancarie, giochi con protezioni e contenuti con DRM possono rifiutarsi di partire: il progetto non aggira questi
   controlli.

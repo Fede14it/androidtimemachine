@@ -34,9 +34,12 @@
     <string name="backup_disabled">Backup automatici disattivati dalla dashboard</string>
     <string name="progress_scan">Lettura dei file: %1$d</string>
     <string name="progress_upload">Inviati %1$s, file letti: %2$d</string>
+    <string name="progress_waiting">In attesa della rete o del prossimo tentativo: riprende da solo</string>
+    <string name="progress_archive">Inviati %1$s: il server li archivia, poi si continua</string>
     <string name="result_ok">%1$d file, %2$s inviati</string>
     <string name="result_ok_errors">%1$d file, %2$s inviati, %3$d non leggibili</string>
     <string name="server_unreachable">Server non raggiungibile</string>
+    <string name="server_full">Spazio sul server insufficiente</string>
     <string name="wait_battery">Batteria sotto la soglia impostata</string>
     <string name="wait_network">Rete Wi-Fi non autorizzata o nome non leggibile</string>
     <string name="wait_server">Il server sta ancora elaborando il backup precedente</string>

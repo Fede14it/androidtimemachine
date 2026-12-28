@@ -5,6 +5,7 @@ import hashlib
 import os
 import shutil
 import uuid
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -12,7 +13,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse as FileDownload
 from pydantic import BaseModel, Field
-from sqlalchemy import String, delete, select, update
+from sqlalchemy import String, delete, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -22,7 +23,7 @@ from atm.api import schemas
 from atm.api.restores import selected_files
 from atm.config import get_settings
 from atm.deps import ApprovedDevice, Db, EnrolledDevice, audit, client_ip
-from atm.engine import store
+from atm.engine import snapshot, store
 from atm.events import too_many_attempts
 from atm.models import (
     OPEN_BACKUP_STATUSES,
@@ -79,6 +80,8 @@ class EntriesBody(BaseModel):
 
 class CommitBody(BaseModel):
     file_count: int = Field(ge=0)
+    # The phone goes on with another backup: what it has not sent yet is not missing.
+    partial: bool = False
     errors: list[schemas.ClientError] = Field(default_factory=list, max_length=5000)
 
 
@@ -214,7 +217,11 @@ def start_backup(body: StartBody, device: ApprovedDevice, db: Db) -> dict[str, A
     except IntegrityError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, "Another backup is being started") from exc
     events.publish("backup", user_id=device.owner_id, id=backup.id, device_id=device.id, status="uploading")
-    return {"backup_id": backup.id, "max_chunk_bytes": get_settings().max_chunk_bytes}
+    return {
+        "backup_id": backup.id,
+        "max_chunk_bytes": get_settings().max_chunk_bytes,
+        "checkpoint_bytes": store.checkpoint_bytes(),
+    }
 
 
 def _stored_shas(db: Session, device_id: uuid.UUID, shas: set[str]) -> set[str]:
@@ -263,13 +270,13 @@ def add_entries(backup_id: uuid.UUID, body: EntriesBody, device: ApprovedDevice,
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Too many files in one backup")
     sizes = {entry.sha256: entry.size for entry in body.entries}
     needed = set(sizes) - _stored_shas(db, device.id, set(sizes))
+    waiting = {sha for sha in needed if store.blob_path(device.id, sha).exists()}
     uploads = [
-        {"sha256": sha, "offset": _received(device.id, sha, sizes[sha])}
-        for sha in sorted(needed)
-        if not store.blob_path(device.id, sha).exists()
+        {"sha256": sha, "offset": _received(device.id, sha, sizes[sha])} for sha in sorted(needed - waiting)
     ]
     db.commit()
-    return {"uploads": uploads}
+    # Received during an interrupted backup: it counts towards the next checkpoint.
+    return {"uploads": uploads, "waiting_bytes": sum(sizes[sha] for sha in waiting)}
 
 
 def _expected_size(db: Session, device: Device, backup_id: uuid.UUID, sha256: str) -> int:
@@ -293,11 +300,18 @@ def upload_state(
     return {"offset": _received(device.id, sha256, size), "size": size}
 
 
+def _refuse_when_full(size: int) -> None:
+    # The database may be on the same disk: stop while there is still room for it.
+    if shutil.disk_usage(get_settings().staging).free - size < get_settings().min_free_bytes // 2:
+        raise HTTPException(status.HTTP_507_INSUFFICIENT_STORAGE, "Server storage is almost full")
+
+
 def _append_chunk(device_id: uuid.UUID, sha256: str, size: int, offset: int, chunk: bytes) -> dict[str, Any]:
     blob, partial = store.blob_path(device_id, sha256), store.partial_path(device_id, sha256)
     if blob.exists():
         return {"offset": size, "complete": True}
     partial.parent.mkdir(parents=True, exist_ok=True)
+    _refuse_when_full(len(chunk))
     descriptor = os.open(partial, os.O_RDWR | os.O_CREAT, 0o600)
     with os.fdopen(descriptor, "r+b") as output:
         received = output.seek(0, os.SEEK_END)
@@ -320,8 +334,9 @@ def _append_chunk(device_id: uuid.UUID, sha256: str, size: int, offset: int, chu
     return {"offset": size, "complete": True}
 
 
-# Serializes the chunks of one device. The API runs as a single process, see backend/Dockerfile.
-_upload_locks: dict[uuid.UUID, asyncio.Lock] = {}
+# Serializes the chunks of one content, while different contents of a phone arrive together. The set is fixed,
+# so that it does not grow with the files. The API runs as a single process, see backend/Dockerfile.
+_upload_locks = [asyncio.Lock() for _ in range(256)]
 
 
 @router.put("/backups/{backup_id}/content/{sha256}")
@@ -343,7 +358,7 @@ async def upload_chunk(
             raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, f"Chunks are limited to {limit} bytes")
     if hashlib.sha256(chunk).hexdigest() != x_chunk_sha256:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Chunk was damaged in transit")
-    async with _upload_locks.setdefault(device.id, asyncio.Lock()):
+    async with _upload_locks[int(sha256[:2], 16)]:
         result = await run_in_threadpool(_append_chunk, device.id, sha256, size, offset, bytes(chunk))
         await run_in_threadpool(_count_bytes, db, backup_id, len(chunk))
     return result
@@ -359,6 +374,41 @@ def _count_bytes(db: Session, backup_id: uuid.UUID, count: int) -> None:
     db.commit()
 
 
+def _complete_partial(db: Session, backup: Backup, entries: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Leave out what was announced but not sent, and keep the previous backup's files not seen yet."""
+    shas = {sha for _, sha in entries}
+    absent = {sha for sha in shas if not store.blob_path(backup.device_id, sha).exists()}
+    absent -= _stored_shas(db, backup.device_id, absent) if absent else set()
+    unsent = {path for path, sha in entries if sha in absent}
+    db.execute(
+        delete(PendingEntry).where(
+            PendingEntry.backup_id == backup.id, any_of(PendingEntry.path, unsent, String)
+        )
+    )
+    files = {path: sha for path, sha in entries if path not in unsent}
+    if len(files) == 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Nothing to archive yet")
+    folders = _folders(files)
+    earlier = [
+        version
+        for path, version in snapshot.current_versions(db, backup.device_id).items()
+        # A name can turn from file into folder, or the reverse.
+        if path not in files and path not in folders and _folders([path]).isdisjoint(files)
+    ]
+    fields = ("path", "category", "sha256", "size", "mtime_ms")
+    if earlier:
+        db.execute(
+            insert(PendingEntry),
+            [{"backup_id": backup.id, **{name: getattr(v, name) for name in fields}} for v in earlier],
+        )
+    backup.partial = True
+    return [*files.items(), *((version.path, version.sha256) for version in earlier)]
+
+
+def _folders(paths: Iterable[str]) -> set[str]:
+    return {path.rsplit("/", depth)[0] for path in paths for depth in range(1, path.count("/") + 1)}
+
+
 @router.post("/backups/{backup_id}/commit", status_code=202)
 def commit_backup(backup_id: uuid.UUID, body: CommitBody, device: ApprovedDevice, db: Db) -> dict[str, Any]:
     """Close the upload. The backup becomes visible only once its snapshot is complete and verified."""
@@ -370,16 +420,18 @@ def commit_backup(backup_id: uuid.UUID, body: CommitBody, device: ApprovedDevice
             PendingEntry.backup_id == backup.id, any_of(PendingEntry.path, unreadable, String)
         )
     )
-    entries = db.execute(
+    rows = db.execute(
         select(PendingEntry.path, PendingEntry.sha256).where(PendingEntry.backup_id == backup.id)
-    ).all()
-    if len(entries) != body.file_count:
+    )
+    entries = [(path, sha) for path, sha in rows]
+    if body.partial:
+        entries = _complete_partial(db, backup, entries)
+    elif len(entries) != body.file_count:
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"{len(entries)} files announced, {body.file_count} expected"
         )
     files = {path for path, _ in entries}
-    folders = {path.rsplit("/", depth)[0] for path in files for depth in range(1, path.count("/") + 1)}
-    if clash := files & folders:
+    if clash := files & _folders(files):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"{min(clash)} is both a file and a folder"
         )

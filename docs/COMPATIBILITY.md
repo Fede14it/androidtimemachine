@@ -52,5 +52,5 @@ senza root · **Impossibile** = non recuperabile in nessun caso · **Sperimental
 
 ## Versioni di Android
 
-L'app richiede Android 10 (API 29) o successivo. Le prove automatiche usano Android 15 (API 35); vedi
-[TESTING](TESTING.md). Non è ancora stata provata su One UI.
+L'app richiede Android 10 (API 29) o successivo. Le prove automatiche usano Android 15 (API 35), e l'app è stata provata
+su un Galaxy M51 con Android 12; vedi [TESTING](TESTING.md). Non è ancora stata provata sul Galaxy S26 Ultra.

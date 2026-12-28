@@ -37,7 +37,7 @@ export default function Backups({ user }: { user: User }) {
                 {rows.map((b) => (
                   <tr key={b.id} className="hover:bg-raised">
                     <td className="whitespace-nowrap"><button className="text-primary" onClick={() => setOpenId(b.id)}>{formatDate(b.started_at)}</button>{b.protected && <Lock aria-label={t('Protetto')} className="ml-2 inline size-3.5 text-accent" />}</td>
-                    <td>{nameOf(b.device_id)}</td><td><Badge value={BACKUP_STATUS[b.status]} /></td>
+                    <td>{nameOf(b.device_id)}</td><td><Badge value={BACKUP_STATUS[b.status]} />{b.partial && <span className="ml-2 text-xs text-muted">{t('Tappa intermedia')}</span>}</td>
                     <td>{formatCount(b.file_count)}</td><td>{formatBytes(b.logical_bytes)}</td><td>{formatBytes(b.stored_bytes)}</td>
                     <td>{b.status === 'published' ? <Badge value={INTEGRITY[b.integrity]} /> : '—'}</td>
                   </tr>

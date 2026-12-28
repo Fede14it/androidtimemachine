@@ -18,7 +18,7 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | Backend, database, autenticazione, dashboard | Fatto |
 | Registrazione, approvazione e revoca dei telefoni | Fatto |
 | Invio a blocchi, backup incrementali, versioni, consultazione, recupero dei file | Fatto |
-| App Android: associazione, backup, ripresa, ripristino | Fatto su un telefono Android 15 virtuale |
+| App Android: associazione, backup, ripresa, ripristino | Fatto su Android 15 virtuale e su un Galaxy M51 con Android 12 |
 | App Android su un Galaxy reale | Da fare: serve il telefono |
 
 ## Fase 2: funzionalità avanzate
@@ -28,6 +28,8 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | Deduplicazione, retention per dispositivo, protezione, pulizia, controllo periodico | Fatto |
 | Galleria, contatti, SMS, chiamate, inventario delle app, chat WhatsApp esportate | Fatto |
 | Confronto tra backup | Fatto |
+| Backup a tappe per i telefoni molto pieni | Fatto: 25.646 file e 22 GB da un Galaxy M51 in 87 minuti |
+| Invio di più file insieme | Fatto sul server; app compilata, da provare su un telefono |
 | Notifiche nella dashboard | Fatto |
 | Notifiche via webhook (Home Assistant, n8n) ed e-mail | Fatto con server locali di prova |
 | Notifiche via Telegram | Scritto, da provare con un bot |
@@ -40,12 +42,13 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | Attività | Stato |
 | --- | --- |
 | Servizio separato che crea, avvia, ferma ed elimina gli ambienti | Fatto |
-| Schermo nel browser con tastiera, mouse e tocco | Fatto; il testo dalla tastiera non è ancora provato su Android |
+| Schermo nel browser con tastiera, mouse e tocco | Fatto |
 | Recupero storico senza rete, con scadenza automatica | Fatto |
 | Telefono di emergenza persistente | Fatto |
 | Snapshot dello stato virtuale | Fatto |
-| Rotazione dello schermo, invio e scaricamento di file | Scritto, prova in corso |
-| Aggiornamento del telefono di emergenza con un backup più recente | Scritto, prova in corso |
+| Rotazione dello schermo, invio e scaricamento di file | Fatto |
+| Aggiornamento del telefono di emergenza con un backup più recente | Fatto |
+| Scelta delle cartelle da copiare | Scritto, da provare con Android |
 | Spegnimento per inattività, notifiche e riepilogo nella dashboard | Scritto, prova in corso |
 
 ## Fase 4: produzione

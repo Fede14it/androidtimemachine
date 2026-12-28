@@ -31,11 +31,14 @@ object Schedule {
     private const val SYNC = "sync"
 
     /** Replaces an attempt that is waiting for its next retry; the app offers this only when nothing runs. */
-    fun runNow(context: Context): Operation {
+    fun runNow(context: Context, wifiOnly: Boolean = false): Operation {
+        // The choice made in the dashboard holds here too: a first backup would use up a mobile data plan.
+        val network = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         val request = OneTimeWorkRequestBuilder<BackupWorker>()
-            .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
+            .addTag(MANUAL)
+            .setConstraints(Constraints(requiredNetworkType = network))
             .setInputData(workDataOf(BackupWorker.TRIGGER to "manual"))
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.MINUTES)
             .build()
         return WorkManager.getInstance(context).enqueueUniqueWork(MANUAL, ExistingWorkPolicy.REPLACE, request)
     }
@@ -58,7 +61,8 @@ object Schedule {
             .setConstraints(constraints)
             .setInputData(workDataOf(BackupWorker.TRIGGER to "scheduled"))
             .setInitialDelay(initialDelay(policy, ZonedDateTime.now()))
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES)
+            // Not exponential: a long backup is interrupted many times, and the wait would grow to hours.
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.MINUTES)
             .build()
         manager.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, request)
     }

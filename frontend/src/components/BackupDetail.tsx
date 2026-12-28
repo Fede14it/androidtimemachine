@@ -86,7 +86,8 @@ export function BackupDetail({ backup, user, owned }: { backup: Backup; user: Us
   const excluded = backup.categories.filter((c) => !c.included)
   return (
     <div className="space-y-5 text-sm">
-      <div className="flex flex-wrap gap-2"><Badge value={BACKUP_STATUS[backup.status]} />{published && <Badge value={INTEGRITY[backup.integrity]} />}{backup.protected && <Badge value={['Protetto', 'info']} />}</div>
+      <div className="flex flex-wrap gap-2"><Badge value={BACKUP_STATUS[backup.status]} />{published && <Badge value={INTEGRITY[backup.integrity]} />}{backup.partial && <Badge value={['Tappa intermedia', 'info']} />}{backup.protected && <Badge value={['Protetto', 'info']} />}</div>
+      {backup.partial && <p className="text-sm text-muted">{t('Il telefono stava ancora inviando: i file non ancora arrivati sono nei backup successivi.')}</p>}
       {backup.error && <p className="rounded-lg bg-bad/10 px-3 py-2 text-bad">{backup.error}</p>}
       <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {facts.map(([label, value]) => <div key={label}><dt className="text-xs text-muted">{t(label)}</dt><dd className="mt-0.5 font-medium">{value}</dd></div>)}

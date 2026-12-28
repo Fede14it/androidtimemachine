@@ -14,7 +14,7 @@ const localDay = (value: string) => new Date(value).toLocaleDateString('sv-SE')
 function Track({ backups, selected, onSelect }: { backups: Backup[]; selected: Backup; onSelect: (id: string) => void }) {
   const { t } = useTranslation()
   const current = useRef<HTMLButtonElement>(null)
-  useEffect(() => current.current?.scrollIntoView({ block: 'nearest', inline: 'center' }), [selected.id])
+  useEffect(() => { current.current?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [selected.id])
   const ordered = [...backups].reverse()
   const largest = Math.max(...ordered.map((b) => b.stored_bytes), 1)
   const move = (step: number) => {

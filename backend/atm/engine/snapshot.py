@@ -299,6 +299,7 @@ def _write_manifest(
         "seq": seq,
         "started_at": backup.started_at.isoformat(),
         "trigger": backup.trigger,
+        "partial": backup.partial,
         "device": {"id": str(device.id), "name": device.name, "info": device.info},
         "categories": backup.categories,
         "client_errors": backup.client_errors,

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSo
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import false, func, or_, select
 from starlette.background import BackgroundTask
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
@@ -30,11 +30,18 @@ router = APIRouter(prefix="/api/v1/virtual", tags=["virtual"])
 RECOVERY_LIFETIME = timedelta(hours=12)
 
 
+FolderName = Annotated[str, Field(pattern=r"^[^/\x00-\x1f]{1,255}$")]
+
+
 class PhoneBody(BaseModel):
     backup_id: uuid.UUID
     name: str = Field(min_length=1, max_length=100)
     # Without it the applications found in the backup cannot reach anything.
     network: bool = False
+    # Folders of the shared storage to copy. None is everything, which a large phone would not fit.
+    folders: list[Annotated[str, Field(pattern=r"^[^/\x00-\x1f]{1,255}$")]] | None = Field(
+        None, max_length=1000
+    )
     # None keeps the phone until it is deleted.
     expires_hours: int | None = Field(24, ge=1, le=24 * 30)
 
@@ -84,7 +91,7 @@ def _owned_phone(phone_id: uuid.UUID, user: Writer, db: Db) -> VirtualPhone:
 
 
 OwnedPhone = Annotated[VirtualPhone, Depends(_owned_phone)]
-SERVICE = ("free_disk_bytes", "max_running", "android_api", "idle_minutes")
+SERVICE = ("free_disk_bytes", "max_files_bytes", "max_running", "android_api", "idle_minutes")
 STATE = ("status", "step", "error", "report", "snapshots")
 
 
@@ -105,7 +112,7 @@ def list_phones(user: CurrentUser, db: Db) -> dict[str, Any]:
         service = None
     states = {phone["id"]: phone for phone in service["phones"]} if service else {}
     unknown: dict[str, Any] = {"status": "missing" if service else "unreachable", "snapshots": []}
-    fields = ("id", "name", "network", "created_at", "expires_at")
+    fields = ("id", "name", "network", "folders", "created_at", "expires_at")
     return {
         "available": service is not None,
         "reason": None if service else "unreachable",
@@ -124,10 +131,16 @@ def list_phones(user: CurrentUser, db: Db) -> dict[str, Any]:
     }
 
 
-def _files_bytes(db: Db, backup: Backup) -> int:
+def _files_bytes(db: Db, backup: Backup, folders: list[str] | None) -> int:
+    if folders is None:
+        chosen: Any = FileVersion.path.startswith("storage/")
+    else:
+        chosen = or_(
+            false(), *(FileVersion.path.startswith(f"storage/{f}/", autoescape=True) for f in folders)
+        )
     total = db.scalar(
         select(func.coalesce(func.sum(FileVersion.size), 0)).where(
-            versions_at(backup.device_id, backup.seq or 0), FileVersion.path.startswith("storage/")
+            versions_at(backup.device_id, backup.seq or 0), chosen
         )
     )
     return int(total or 0)
@@ -149,13 +162,20 @@ def create_phone(body: PhoneBody, request: Request, user: Writer, db: Db) -> dic
         raise HTTPException(status.HTTP_409_CONFLICT, "Backup has no available content")
     expires_at = utcnow() + timedelta(hours=body.expires_hours) if body.expires_hours else None
     phone = VirtualPhone(
-        user_id=user.id, backup_id=backup.id, name=body.name, network=body.network, expires_at=expires_at
+        user_id=user.id,
+        backup_id=backup.id,
+        name=body.name,
+        network=body.network,
+        folders=body.folders,
+        expires_at=expires_at,
     )
     db.add(phone)
     db.flush()
     _call("POST", "/phones", {
         "id": str(phone.id), "backup": str(backup.id), "network": body.network,
-        "files_bytes": _files_bytes(db, backup), "expires_at": expires_at.timestamp() if expires_at else None,
+        "folders": body.folders,
+        "files_bytes": _files_bytes(db, backup, body.folders),
+        "expires_at": expires_at.timestamp() if expires_at else None,
         "token": issue_jwt("recovery", user.id, RECOVERY_LIFETIME, backup=str(backup.id)),
     })  # fmt: skip
     _announce(db, phone)
@@ -193,7 +213,7 @@ def refresh_phone(phone: OwnedPhone, request: Request, user: CurrentUser, db: Db
             status.HTTP_409_CONFLICT, "Il telefono virtuale ha già i file dell'ultimo backup."
         )
     _call("POST", f"/phones/{phone.id}/refresh", {
-        "backup": str(newest.id), "files_bytes": _files_bytes(db, newest),
+        "backup": str(newest.id), "files_bytes": _files_bytes(db, newest, phone.folders),
         "token": issue_jwt("recovery", user.id, RECOVERY_LIFETIME, backup=str(newest.id)),
     })  # fmt: skip
     phone.backup_id = newest.id

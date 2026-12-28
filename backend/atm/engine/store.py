@@ -8,7 +8,7 @@ import shutil
 import tempfile
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
@@ -63,6 +63,20 @@ def blob_path(device_id: uuid.UUID, sha256: str) -> Path:
 
 def partial_path(device_id: uuid.UUID, sha256: str) -> Path:
     return device_staging(device_id) / "blobs" / f"{sha256}.part"
+
+
+def checkpoint_bytes() -> int:
+    """How much new content a phone may send before it is archived, given the space there is now."""
+    settings = get_settings()
+    settings.staging.mkdir(parents=True, exist_ok=True)
+    # Archived content exists twice until the staging area is emptied, possibly on the same disk.
+    room = min(shutil.disk_usage(path).free for path in (settings.data_dir, settings.staging))
+    return max(1, min(settings.checkpoint_bytes, (room - settings.min_free_bytes) // 2))
+
+
+def discard_blobs(device_id: uuid.UUID, shas: Iterable[str]) -> None:
+    for sha in shas:
+        blob_path(device_id, sha).unlink(missing_ok=True)
 
 
 def clear_staging(device_id: uuid.UUID) -> None:
@@ -193,7 +207,11 @@ def materialize(db: Session, version: FileVersion) -> Path:
         with _exclusive(cache / "locks" / version.sha256[:2]):
             if not target.exists():
                 evict_cache(reserve=version.size)
-                extract(db, version, target)
+                try:
+                    extract(db, version, target)
+                except CorruptContentError as exc:
+                    log.error("%s", exc)  # The user only sees that the copy is damaged.
+                    raise
     os.utime(target)
     return target
 
@@ -206,9 +224,17 @@ def prefetch(db: Session, versions: list[FileVersion]) -> None:
     """Fill the cache with files that are about to be requested one by one."""
     if not versions:
         return
+    # Together they must fit in the cache: a folder of long videos may be many times larger.
+    room = get_settings().cache_max_bytes // 2
+    fitting = []
+    for version in versions:
+        room -= version.size
+        if room < 0:
+            break
+        fitting.append(version)
     folder = get_settings().cache / "files" / str(versions[0].device_id)
     with _exclusive(get_settings().cache / "files" / "locks" / f"batch-{versions[0].device_id}"):
-        missing = {v.sha256: v for v in versions if not (folder / v.sha256).exists()}
+        missing = {v.sha256: v for v in fitting if not (folder / v.sha256).exists()}
         if missing:
             evict_cache(reserve=sum(version.size for version in missing.values()))
             extract_many(db, [(version, folder / sha) for sha, version in missing.items()])
