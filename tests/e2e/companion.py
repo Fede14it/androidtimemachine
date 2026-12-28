@@ -206,8 +206,6 @@ def pair_wireless_debugging(phone: Phone) -> None:
     phone.shell("cmd", "wifi", "connect-network", "AndroidWifi", "open", check=False)
     # What seven touches on the build number do.
     phone.shell("settings", "put", "global", "development_settings_enabled", "1")
-    page = "com.android.settings/com.android.settings.Settings$DevelopmentSettingsDashboardActivity"
-    phone.shell("pm", "enable", page)
     phone.shell("am", "force-stop", PACKAGE)
     phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
     tap(phone, "Associa", scroll=True)
@@ -255,7 +253,7 @@ def restore_without_confirmations(server: Server, phone: Phone, device: str, bac
     until_app(server, "installed")
     assert package in phone.shell("pm", "list", "packages", package)
     step("app reinstallata senza conferme, con il debug wireless")
-    tap(phone, "Spegni")
+    tap(phone, "Spegni", scroll=True)
     for _ in range(30):
         if phone.shell("settings", "get", "global", "adb_wifi_enabled").strip() == "0":
             break
