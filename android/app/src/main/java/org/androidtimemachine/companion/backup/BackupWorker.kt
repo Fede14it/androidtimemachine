@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
@@ -13,15 +12,11 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import org.androidtimemachine.companion.CompanionApp
 import org.androidtimemachine.companion.R
 import org.androidtimemachine.companion.data.Run
-import org.androidtimemachine.companion.net.NotAuthorizedException
-import org.androidtimemachine.companion.net.Policy
 import org.androidtimemachine.companion.ui.MainActivity
-import retrofit2.HttpException
 
 /** Shared by long operations: a foreground service if Android allows one, plain background work if not. */
 abstract class LongWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
@@ -43,14 +38,7 @@ abstract class LongWorker(context: Context, parameters: WorkerParameters) : Coro
     }
 
     private fun notification(text: String): Notification =
-        NotificationCompat.Builder(applicationContext, CompanionApp.CHANNEL_WORK)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(applicationContext.getString(R.string.app_name))
-            .setContentText(text)
-            .setOngoing(true)
-            .setContentIntent(openApp(applicationContext))
-            .addAction(0, applicationContext.getString(R.string.cancel), WorkManager.getInstance(applicationContext).createCancelPendingIntent(id))
-            .build()
+        progressNotification(applicationContext, text, WorkManager.getInstance(applicationContext).createCancelPendingIntent(id))
 
     protected suspend fun record(kind: String, startedAt: Long, success: Boolean, message: String) =
         app.database.runs().add(
@@ -70,54 +58,16 @@ class BackupWorker(context: Context, parameters: WorkerParameters) : LongWorker(
     override val notificationId = 1
 
     override suspend fun doWork(): Result {
-        val startedAt = System.currentTimeMillis()
         val manual = inputData.getString(TRIGGER) == "manual"
-        var policy = Policy()
-        var engine: BackupEngine? = null
-        return try {
-            showProgress(app.getString(R.string.backup_running), force = true)
-            policy = Schedule.synchronize(app).policy
-            if (!manual && policy.allowedSsids.isNotEmpty() && app.wifiName() !in policy.allowedSsids) {
-                throw NotNowException(R.string.wait_network)
-            }
-            val trigger = if (manual) "manual" else if (runAttemptCount > 0) "retry" else "scheduled"
-            engine = BackupEngine(app, policy) { progress ->
-                showProgress(
-                    if (progress.archiving) app.getString(R.string.progress_archive, size(progress.sentBytes))
-                    else if (progress.sentBytes == 0L) app.getString(R.string.progress_scan, progress.files)
-                    else app.getString(R.string.progress_upload, size(progress.sentBytes), progress.files),
-                )
-            }
-            val summary = engine.run(trigger)
-            val message = if (summary.errors == 0) app.getString(R.string.result_ok, summary.files, size(summary.sentBytes))
-            else app.getString(R.string.result_ok_errors, summary.files, size(summary.sentBytes), summary.errors)
-            record(KIND, startedAt, true, message)
-            Result.success()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: NotAuthorizedException) {
-            record(KIND, startedAt, false, app.getString(R.string.revoked_title))
-            Result.failure()
-        } catch (error: Exception) {
-            val message = when (error) {
-                is NotNowException -> app.getString(error.reason)
-                is HttpException if error.code() == 507 -> app.getString(R.string.server_full)
-                is HttpException -> "HTTP ${error.code()}"
-                is IOException -> app.getString(R.string.server_unreachable)
-                else -> error.toString()
-            }
-            // Recorded once, not at every attempt of the same run.
-            if (runAttemptCount == 0 || runAttemptCount >= policy.maxRetries) record(KIND, startedAt, false, message)
-            // Android itself interrupts a long backup many times: only attempts that got nowhere count.
-            if (runAttemptCount < policy.maxRetries || (engine?.sentBytes ?: 0) > 0) Result.retry() else Result.failure()
+        return when (BackupRun(app, ::showProgress).execute(manual, runAttemptCount)) {
+            BackupRun.Outcome.DONE -> Result.success()
+            BackupRun.Outcome.RETRY -> Result.retry()
+            BackupRun.Outcome.GIVE_UP -> Result.failure()
         }
     }
 
-    private fun size(bytes: Long) = Formatter.formatShortFileSize(app, bytes)
-
     companion object {
         const val TRIGGER = "trigger"
-        const val KIND = "backup"
     }
 }
 

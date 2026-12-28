@@ -18,12 +18,15 @@ import java.time.Instant
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -32,6 +35,7 @@ import kotlinx.coroutines.withContext
 import org.androidtimemachine.companion.BuildConfig
 import org.androidtimemachine.companion.CompanionApp
 import org.androidtimemachine.companion.R
+import org.androidtimemachine.companion.backup.BackupJobService
 import org.androidtimemachine.companion.backup.LongWorker
 import org.androidtimemachine.companion.backup.Schedule
 import org.androidtimemachine.companion.backup.deviceInfo
@@ -98,13 +102,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.database.runs().recent().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Progress text of the operation that is running or was asked for, or null when there is none. */
-    val progress: StateFlow<String?> = work.getWorkInfosFlow(
+    val progress: StateFlow<String?> = combine(workProgress(), jobProgress()) { work, job -> job ?: work }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private fun jobProgress(): Flow<String?> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return flowOf(null)
+        BackupJobService.restoreProgress(app)
+        return BackupJobService.progress
+    }
+
+    private fun workProgress(): Flow<String?> = work.getWorkInfosFlow(
         androidx.work.WorkQuery.fromUniqueWorkNames(Schedule.MANUAL, Schedule.PERIODIC, RestoreWorker.WORK, MessageImportWorker.WORK),
     ).map { infos ->
         infos.firstOrNull { it.state == WorkInfo.State.RUNNING }?.let { it.progress.getString(LongWorker.PROGRESS).orEmpty() }
             ?: app.getString(R.string.progress_waiting)
                 .takeIf { infos.any { it.state == WorkInfo.State.ENQUEUED && Schedule.MANUAL in it.tags } }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    }
 
     fun pair(qr: String) {
         val code = runCatching { ServerClient.json.decodeFromString<PairingCode>(qr) }.getOrNull()
@@ -267,7 +280,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelWork() {
         work.cancelUniqueWork(MessageImportWorker.WORK)
-        work.cancelUniqueWork(Schedule.MANUAL)
+        Schedule.cancelNow(app)
         work.cancelUniqueWork(RestoreWorker.WORK)
     }
 

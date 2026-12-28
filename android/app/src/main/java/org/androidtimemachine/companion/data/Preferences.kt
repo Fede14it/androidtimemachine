@@ -42,6 +42,11 @@ class Preferences(context: Context) {
         get() = store.getString(SMS_APP, null)
         set(value) = store.edit(commit = true) { putString(SMS_APP, value) }
 
+    /** Attempts in a row of the backup asked for by the person that did not finish. */
+    var failedAttempts: Int
+        get() = store.getInt(FAILED_ATTEMPTS, 0)
+        set(value) = store.edit { putInt(FAILED_ATTEMPTS, value) }
+
     fun pair(serverUrl: String, refreshToken: String) {
         store.edit(commit = true) { putString(SERVER, serverUrl) }
         this.refreshToken = refreshToken
@@ -85,6 +90,7 @@ class Preferences(context: Context) {
         const val POLICY = "policy"
         const val FOLDERS = "folders"
         const val SMS_APP = "previous_sms_app"
+        const val FAILED_ATTEMPTS = "failed_attempts"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "atm-credentials"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

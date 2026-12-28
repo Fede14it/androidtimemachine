@@ -52,8 +52,11 @@ se manca da troppo tempo.
   poi l'app continua. Ogni tappa è già consultabile e compare come «Tappa intermedia».
 - Il tempo dipende soprattutto dal Wi-Fi: 100 GB richiedono circa 45 minuti a 40 MB/s e un'ora e mezza a 20 MB/s, più
   la lettura dei file e l'archiviazione. Migliaia di file piccoli sono più lenti di pochi file grandi.
-- Da Android 15 un'app può trasferire in background per 6 ore al giorno. Dopo, il lavoro continua a intervalli brevi e più
-  lenti; riaprire l'app azzera il conteggio.
+- Per il primo backup premi **Esegui backup ora** con il Wi-Fi attivo: da Android 14 è un trasferimento chiesto da te, che
+  continua a schermo spento e può durare fino a 12 ore di seguito. Se non bastano, Android lo riprende più tardi.
+- I backup automatici restano nel limite di 6 ore al giorno di Android 15. Se serve di più, proseguono a intervalli brevi.
+- «Interrompi» nell'elenco delle app attive di Android chiude l'app e annulla il backup in corso: riprende da dov'era con
+  **Esegui backup ora**.
 - Un'interruzione non fa perdere ciò che è arrivato. Anche il backup avviato a mano rispetta la scelta «solo Wi-Fi».
 - Tieni il telefono in carica e togli all'app le limitazioni della batteria: One UI può sospendere le app poco usate.
 
