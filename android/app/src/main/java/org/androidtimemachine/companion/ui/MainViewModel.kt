@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.await
 import java.time.Instant
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -123,10 +124,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh() {
+        // Read first: once this is false, an import that was accepted is already registered.
+        val asking = askingForSms
         viewModelScope.launch {
             // An import interrupted before it started must not keep the place of the person's own app.
             val importing = work.getWorkInfosForUniqueWorkFlow(MessageImportWorker.WORK).first().any { !it.state.isFinished }
-            if (!importing && !askingForSms && TemporarySmsApp.isDefault(app)) TemporarySmsApp.release(app)
+            if (!importing && !asking && !askingForSms && TemporarySmsApp.isDefault(app)) TemporarySmsApp.release(app)
             showConfirmations()
         }
         if (!app.server.isPaired) return
@@ -203,10 +206,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun smsAnswered(restoreId: String?) {
-        askingForSms = false
         if (restoreId != null && TemporarySmsApp.isDefault(app)) {
-            MessageImportWorker.start(app, restoreId)
+            viewModelScope.launch {
+                // Until the import is registered, the return to the app must not give the place back.
+                try {
+                    MessageImportWorker.start(app, restoreId).await()
+                } finally {
+                    askingForSms = false
+                }
+            }
         } else {
+            askingForSms = false
             fail(R.string.sms_refused)
             viewModelScope.launch { TemporarySmsApp.release(app) }
         }
