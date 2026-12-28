@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import org.androidtimemachine.companion.BuildConfig
 import org.androidtimemachine.companion.CompanionApp
 import org.androidtimemachine.companion.R
+import org.androidtimemachine.companion.adb.Wireless
 import org.androidtimemachine.companion.backup.LongWorker
 import org.androidtimemachine.companion.backup.Schedule
 import org.androidtimemachine.companion.backup.deviceInfo
@@ -47,6 +48,7 @@ import org.androidtimemachine.companion.restore.AppInstaller
 import org.androidtimemachine.companion.restore.Confirmations
 import org.androidtimemachine.companion.restore.InstallResult
 import org.androidtimemachine.companion.restore.RestoreWorker
+import org.androidtimemachine.companion.restore.SilentInstallWorker
 import org.androidtimemachine.companion.restore.StagedApp
 import org.androidtimemachine.companion.restore.StoreApp
 import org.androidtimemachine.companion.sms.MessageImportWorker
@@ -72,6 +74,8 @@ data class UiState(
     val installing: String? = null,
     /** The person's own app for messages, when it has to be chosen again. */
     val smsAppToChoose: String? = null,
+    /** Wireless debugging was used here and may still be on. */
+    val wirelessUsed: Boolean = false,
 )
 
 class PendingApp(val staged: StagedApp, val label: String, val icon: Drawable?, val error: String?)
@@ -83,6 +87,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val confirmations = Confirmations(app)
     private val installer = AppInstaller(app)
     private val installErrors = mutableMapOf<StagedApp, String>()
+    val wireless = Wireless(app)
     private var askingForSms = false
 
     private val mutableState = MutableStateFlow(
@@ -99,7 +104,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Progress text of the operation that is running or was asked for, or null when there is none. */
     val progress: StateFlow<String?> = work.getWorkInfosFlow(
-        androidx.work.WorkQuery.fromUniqueWorkNames(Schedule.MANUAL, Schedule.PERIODIC, RestoreWorker.WORK, MessageImportWorker.WORK),
+        androidx.work.WorkQuery.fromUniqueWorkNames(Schedule.MANUAL, Schedule.PERIODIC, RestoreWorker.WORK, SilentInstallWorker.WORK, MessageImportWorker.WORK),
     ).map { infos ->
         infos.firstOrNull { it.state == WorkInfo.State.RUNNING }?.let { it.progress.getString(LongWorker.PROGRESS).orEmpty() }
             ?: app.getString(R.string.progress_waiting)
@@ -195,7 +200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val messages = app.staging.messages()
         if (pending.isEmpty() && storeApps.isEmpty() && messages.isEmpty()) NotificationManagerCompat.from(app).cancel(RestoreWorker.ALERT_CONFIRM)
         mutableState.update {
-            it.copy(apps = pending, storeApps = storeApps, messages = messages, smsAppToChoose = TemporarySmsApp.appToChooseAgain(app))
+            it.copy(apps = pending, storeApps = storeApps, messages = messages, smsAppToChoose = TemporarySmsApp.appToChooseAgain(app), wirelessUsed = app.preferences.wirelessUsed)
         }
     }
 
@@ -217,6 +222,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             confirmations.send()
         }
+    }
+
+    fun installSilently() = SilentInstallWorker.start(app)
+
+    fun leaveWireless(turnOff: Boolean) {
+        app.preferences.wirelessUsed = false
+        mutableState.update { it.copy(wirelessUsed = false) }
+        if (turnOff) viewModelScope.launch { wireless.turnOff() }
     }
 
     fun discard(pending: PendingApp) = settle { confirmations.discard(pending.staged) }
@@ -269,6 +282,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         work.cancelUniqueWork(MessageImportWorker.WORK)
         work.cancelUniqueWork(Schedule.MANUAL)
         work.cancelUniqueWork(RestoreWorker.WORK)
+        work.cancelUniqueWork(SilentInstallWorker.WORK)
     }
 
     fun setFolders(folders: Set<String>) {

@@ -19,6 +19,7 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 - Telefoni virtuali: scelta delle cartelle da copiare.
 - Confronto dei contatti tra due backup, con esportazione di quelli eliminati.
 - Reinstallazione delle app di un backup, con la conferma di Android, e importazione degli SMS sul telefono.
+- Reinstallazione degli APK senza una conferma per app, tramite il debug wireless del telefono e senza computer.
 - Reinstallazione delle app dal Play Store, una scheda alla volta, a scelta rispetto agli APK del backup.
 
 ### Modificato

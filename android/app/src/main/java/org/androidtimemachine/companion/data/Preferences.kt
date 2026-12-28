@@ -42,6 +42,22 @@ class Preferences(context: Context) {
         get() = store.getString(SMS_APP, null)
         set(value) = store.edit(commit = true) { putString(SMS_APP, value) }
 
+    /** Key that the phone's wireless debugging knows after the pairing: whoever has it can act as `adb shell`. */
+    var adbKey: ByteArray?
+        get() = store.getString(ADB_KEY, null)?.let { runCatching { Base64.decode(decrypt(it), Base64.NO_WRAP) }.getOrNull() }
+        set(value) = store.edit(commit = true) {
+            if (value == null) remove(ADB_KEY) else putString(ADB_KEY, encrypt(Base64.encodeToString(value, Base64.NO_WRAP)))
+        }
+
+    var adbPaired: Boolean
+        get() = store.getBoolean(ADB_PAIRED, false)
+        set(value) = store.edit(commit = true) { putBoolean(ADB_PAIRED, value) }
+
+    /** Wireless debugging served an installation, and the person has not said yet whether to leave it on. */
+    var wirelessUsed: Boolean
+        get() = store.getBoolean(WIRELESS_USED, false)
+        set(value) = store.edit { putBoolean(WIRELESS_USED, value) }
+
     fun pair(serverUrl: String, refreshToken: String) {
         store.edit(commit = true) { putString(SERVER, serverUrl) }
         this.refreshToken = refreshToken
@@ -85,6 +101,9 @@ class Preferences(context: Context) {
         const val POLICY = "policy"
         const val FOLDERS = "folders"
         const val SMS_APP = "previous_sms_app"
+        const val ADB_KEY = "adb_key"
+        const val ADB_PAIRED = "adb_paired"
+        const val WIRELESS_USED = "wireless_used"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "atm-credentials"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

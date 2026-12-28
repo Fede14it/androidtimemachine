@@ -21,6 +21,8 @@ class CompanionApp : Application() {
             listOf(
                 NotificationChannel(CHANNEL_WORK, getString(R.string.channel_backup), NotificationManager.IMPORTANCE_LOW),
                 NotificationChannel(CHANNEL_ALERTS, getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_DEFAULT),
+                // Shown over the dialog with the code, so that it can be written there.
+                NotificationChannel(CHANNEL_PAIRING, getString(R.string.channel_pairing), NotificationManager.IMPORTANCE_HIGH),
             ),
         )
     }
@@ -28,5 +30,6 @@ class CompanionApp : Application() {
     companion object {
         const val CHANNEL_WORK = "work"
         const val CHANNEL_ALERTS = "alerts"
+        const val CHANNEL_PAIRING = "pairing"
     }
 }

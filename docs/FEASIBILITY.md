@@ -79,6 +79,25 @@ Integrity o DRM possono rifiutarsi di partire, e il progetto non tenta di aggira
 
 Scelta l'ultima, con la copia nel backup per le app che il Play Store non ha.
 
+## Installare gli APK senza conferme
+
+| Strada | Esito |
+| --- | --- |
+| Amministratore del dispositivo | Blocca lo schermo e cancella il telefono, ma non installa app |
+| [Proprietario del dispositivo](https://developer.android.com/work/dpc/dedicated-devices/cookbook) | Installa senza conferme, ma si imposta solo su un telefono appena azzerato o senza account |
+| [Shizuku](https://shizuku.rikka.app/) | Installa senza conferme, ma è un'altra app da installare e avviare a ogni riavvio |
+| **[Debug wireless](https://developer.android.com/tools/adb#wireless)** del telefono verso sé stesso | Installa senza conferme da Android 11, senza computer |
+
+Scelta l'ultima, con un client ADB dentro l'app limitato a ciò che serve. Le librerie esistenti sono distribuite solo da
+JitPack o non sanno associarsi con il codice; la cifratura TLS viene da [Conscrypt](https://github.com/google/conscrypt)
+(Apache-2.0), perché quella di Android non permette alle app di esportare la chiave che l'associazione richiede.
+
+- I dati privati delle app restano irraggiungibili: i poteri di `adb` non bastano a leggerli.
+- La [verifica degli sviluppatori](https://developer.android.com/developer-verification/guides/faq) non cambia le
+  installazioni con ADB.
+- Google [discute se limitare](https://www.androidauthority.com/google-android-on-device-adb-changes-discussion-3691371/)
+  l'uso di ADB dal telefono verso sé stesso: se accadesse, resterebbero la conferma di Android e il Play Store.
+
 ## Distribuzione dell'app
 
 - L'accesso a tutti i file, agli SMS e al registro chiamate non è compatibile con le regole del Play Store
