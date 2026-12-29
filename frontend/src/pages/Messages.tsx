@@ -1,11 +1,12 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Download, MessagesSquare } from 'lucide-react'
+import { Download, MessagesSquare, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 import { Missing } from '@/components/Missing'
 import { Button, Card, Empty, Input, Loaded, Page } from '@/components/ui'
-import { api, downloadFile, type Backup, type FileItem } from '@/lib/api'
-import { cn, formatDate } from '@/lib/format'
+import { api, downloadFile, type Backup, type ChatCopies, type FileItem } from '@/lib/api'
+import { cn, formatBytes, formatDate } from '@/lib/format'
 import { BackupPicker, useSelection, WithBackup } from '@/lib/selection'
 
 type Thread = { id: string; name: string | null; addresses: string[]; count: number; snippet: string; last_date_ms: number }
@@ -64,6 +65,29 @@ function Sms({ backup }: { backup: Backup }) {
   )
 }
 
+function ChatCopy({ backup }: { backup: Backup }) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const query = useQuery({ queryKey: ['whatsapp', backup.id], queryFn: () => api<ChatCopies>(`/backups/${backup.id}/whatsapp`) })
+  return (
+    <Loaded query={query}>
+      {(data) => (
+        <div className="space-y-3">
+          {data.copies.map((copy) => (
+            <div key={copy.package} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-raised px-4 py-3">
+              <div><p className="font-medium">{t('Copia completa delle chat di')} {copy.label}</p><p className="text-sm text-muted">{t('Creata da')} {copy.label} {t('il')} {formatDate(copy.latest_ms)}, {formatBytes(copy.size)}</p></div>
+              <Button onClick={() => navigate(`/restore?device=${backup.device_id}&backup=${backup.id}`, { state: { paths: copy.paths } })}><RotateCcw />{t('Ripristina sul telefono')}</Button>
+            </div>
+          ))}
+          <p className="text-sm text-muted">{data.copies.length
+            ? t('I messaggi arrivati dopo quell’ora non sono nella copia. È cifrata: qui non si può leggere, la riapre solo WhatsApp con lo stesso numero.')
+            : data.included ? t('In questo backup non c’è la copia delle chat che WhatsApp crea di notte sul telefono.') : t('Per salvare la copia delle chat attiva “Contenuti WhatsApp” in Pianificazioni.')}</p>
+        </div>
+      )}
+    </Loaded>
+  )
+}
+
 function WhatsApp({ backup }: { backup: Backup }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<FileItem | null>(null)
@@ -92,8 +116,8 @@ export default function Messages() {
   const [tab, setTab] = useState<'sms' | 'whatsapp'>('sms')
   return (
     <Page title={t('Messaggi')} action={<BackupPicker selection={selection} />}>
-      <div className="flex gap-2">{([['sms', 'SMS e MMS'], ['whatsapp', 'Chat WhatsApp esportate']] as const).map(([key, label]) => <Button key={key} aria-pressed={tab === key} variant={tab === key ? 'primary' : 'outline'} onClick={() => setTab(key)}>{t(label)}</Button>)}</div>
-      <WithBackup selection={selection}>{(b) => <Card>{tab === 'sms' ? <Sms key={b.id} backup={b} /> : <WhatsApp key={b.id} backup={b} />}</Card>}</WithBackup>
+      <div className="flex gap-2">{([['sms', 'SMS e MMS'], ['whatsapp', 'Chat WhatsApp']] as const).map(([key, label]) => <Button key={key} aria-pressed={tab === key} variant={tab === key ? 'primary' : 'outline'} onClick={() => setTab(key)}>{t(label)}</Button>)}</div>
+      <WithBackup selection={selection}>{(b) => <Card>{tab === 'sms' ? <Sms key={b.id} backup={b} /> : <div className="space-y-6"><ChatCopy key={`copy-${b.id}`} backup={b} /><div><h2 className="mb-3 font-semibold">{t('Chat esportate, leggibili qui')}</h2><WhatsApp key={b.id} backup={b} /></div></div>}</Card>}</WithBackup>
     </Page>
   )
 }

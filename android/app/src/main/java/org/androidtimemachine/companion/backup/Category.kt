@@ -23,7 +23,7 @@ enum class Category(
         listOf("Recordings", "Music/Recordings", "Voice Recorder"),
     ),
     WHATSAPP(
-        "whatsapp", "Contenuti WhatsApp", "file multimediali; le chat solo tramite WhatsApp",
+        "whatsapp", "Contenuti WhatsApp", "file multimediali e copia cifrata delle chat, da riaprire con WhatsApp",
         listOf("Android/media/com.whatsapp/WhatsApp", "Android/media/com.whatsapp.w4b/WhatsApp Business", "WhatsApp"),
     ),
     TELEGRAM(

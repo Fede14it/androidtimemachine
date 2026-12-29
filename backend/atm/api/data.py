@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from atm.api import schemas
@@ -174,6 +174,36 @@ def apps(backup: PublishedBackup, db: Db) -> dict[str, Any]:
         )
     items.sort(key=lambda app: str(app.get("label") or app["package"]).casefold())
     return {**_state(backup, "app_inventory"), "file_id": file_id, "total": len(items), "items": items}
+
+
+@router.get("/backups/{backup_id}/whatsapp")
+def whatsapp_copies(backup: PublishedBackup, db: Db) -> dict[str, Any]:
+    """The encrypted copies of the chats made by WhatsApp. Only WhatsApp can open them."""
+    copies = []
+    for package, root in paths.WHATSAPP.items():
+        # All the files go together: a database can continue in others, and settings are in Backups.
+        folders = [f"{root}/Databases", f"{root}/Backups"]
+        files = db.scalars(
+            select(FileVersion).where(
+                versions_at(backup.device_id, backup.seq or 0),
+                or_(*[FileVersion.path.startswith(f"{folder}/", autoescape=True) for folder in folders]),
+            )
+        ).all()
+        databases = [f for f in files if f.path.startswith(f"{folders[0]}/msgstore") and f.size]
+        if databases:
+            copies.append(
+                {
+                    "package": package,
+                    "label": root.rpartition("/")[2],
+                    "paths": [
+                        folder for folder in folders if any(f.path.startswith(f"{folder}/") for f in files)
+                    ],
+                    "file_count": len(files),
+                    "size": sum(f.size for f in files),
+                    "latest_ms": max(f.mtime_ms for f in databases),
+                }
+            )
+    return {**_state(backup, "whatsapp"), "copies": copies}
 
 
 @router.get("/backups/{backup_id}/chats")

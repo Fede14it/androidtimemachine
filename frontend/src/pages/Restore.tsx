@@ -4,9 +4,10 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 import { Badge, Button, Card, CardTitle, Checkbox, ErrorText, Field, Loaded, Page, Select, Table } from '@/components/ui'
-import { api, type Backup, type User } from '@/lib/api'
+import { api, type Backup, type ChatCopies, type User } from '@/lib/api'
 import { formatBytes, formatDate } from '@/lib/format'
 import { RESTORE_STATUS, type Tone } from '@/lib/labels'
+import { ChatSteps } from '@/components/ChatSteps'
 import { BackupPicker, useDevices, useSelection, WithBackup } from '@/lib/selection'
 
 type RestoreItem = { id: string; target_device_id: string; paths: string[]; status: string; created_at: string; report: Report | null }
@@ -15,11 +16,12 @@ type Report = {
   apps?: { package: string; state: string; detail: string; source?: string }[]
   messages?: { state: string; imported: number; already_present: number; left_out: number; detail: string } | null
 }
-type Choice = { path: string; label: string; file_count: number; size: number }
+type Choice = { path: string; paths?: string[]; label: string; file_count: number; size: number }
 type Listing = { folders: { name: string; path: string; file_count: number; size: number }[]; files: { path: string; size: number }[] }
 const MESSAGES = 'data/messages/messages.json'
+const CHATS = /^storage\/Android\/media\/com\.whatsapp[^/]*\/([^/]+)\/(Databases|Backups)$/
 const LABELS: Record<string, string> = { 'data/contacts': 'Contatti', 'data/calendar': 'Calendari', [MESSAGES]: 'SMS', apks: 'Applicazioni' }
-const pathLabel = (path: string) => LABELS[path] ?? (path.startsWith('apks/') ? path.slice(5) : path.startsWith('play/') ? `${path.slice(5)} (Play Store)` : path)
+const pathLabel = (path: string) => LABELS[path] ?? (CHATS.test(path) ? path.replace(CHATS, (_, app: string, part: string) => part === 'Databases' ? `Chat di ${app}` : `Impostazioni di ${app}`) : path.startsWith('apks/') ? path.slice(5) : path.startsWith('play/') ? `${path.slice(5)} (Play Store)` : path)
 const APP_STATE: Record<string, [string, Tone]> = {
   waiting: ['Da confermare sul telefono', 'warn'], installed: ['Installata', 'good'], already_installed: ['Già presente', 'muted'],
   failed: ['Non installata', 'bad'], discarded: ['Scartata', 'muted'],
@@ -56,12 +58,14 @@ function Wizard({ backup, initial }: { backup: Backup; initial: string[] }) {
     queryKey: ['restore-folders', backup.id],
     queryFn: async (): Promise<Choice[]> => {
       const list = (path: string) => api<Listing>(`/backups/${backup.id}/files?path=${path}`)
+      const chats = api<ChatCopies>(`/backups/${backup.id}/whatsapp`)
       const [root, messages, ...parents] = await Promise.all(['', 'data/messages', 'storage', 'external', 'data'].map(list))
       const folders = parents.flatMap((parent) => parent.folders).filter((f) => !f.path.startsWith('data/') || f.path in LABELS)
       return [
         ...folders.map((f) => ({ ...f, label: LABELS[f.path] ?? f.name })),
         ...messages!.files.filter((f) => f.path === MESSAGES).map((f) => ({ ...f, label: 'SMS', file_count: 1 })),
         ...root!.folders.filter((f) => f.path === 'apks').map((f) => ({ ...f, label: 'Applicazioni' })),
+        ...(await chats).copies.map((c) => ({ path: c.paths[0]!, paths: c.paths, label: `Chat di ${c.label}`, file_count: c.file_count, size: c.size })),
       ]
     },
   })
@@ -69,18 +73,26 @@ function Wizard({ backup, initial }: { backup: Backup; initial: string[] }) {
     mutationFn: () => api('/restores', 'POST', { backup_id: backup.id, target_device_id: target, paths: [...paths], conflict_policy: policy }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['restores'] }),
   })
-  const toggle = (path: string) => setPaths((old) => { const next = new Set(old); if (!next.delete(path)) next.add(path); return next })
-  const extra = [...paths].filter((p) => !folders.data?.some((f) => f.path === p))
+  const parts = (choice: Choice) => choice.paths ?? [choice.path]
+  const isChosen = (choice: Choice) => parts(choice).every((p) => paths.has(p))
+  const toggle = (choice: Choice) => setPaths((old) => {
+    const next = new Set(old)
+    for (const path of parts(choice)) if (isChosen(choice)) next.delete(path); else next.add(path)
+    return next
+  })
+  const extra = [...paths].filter((p) => !folders.data?.some((f) => parts(f).includes(p)))
+  const chats = folders.data?.some((f) => f.paths && parts(f).some((p) => paths.has(p)))
   if (devices.data && !targets.length) return <Card><p className="text-sm">{t('Nessun telefono approvato a cui inviare i dati.')} <Link className="text-primary underline" to="/devices">{t('Associa il nuovo telefono')}</Link></p></Card>
   return (
     <Card className="space-y-5">
       <Field label={t('1. Telefono di destinazione')}><Select value={target} onChange={(e) => setChosen(e.target.value)}>{targets.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
       <fieldset><legend className="mb-2 text-sm font-medium">{t('2. Cosa ripristinare')}</legend>
-        <Loaded query={folders}>{(list) => <div className="grid gap-2 sm:grid-cols-2">{list.map((f) => <Checkbox key={f.path} label={`${t(f.label)} (${f.file_count} file, ${formatBytes(f.size)})`} checked={paths.has(f.path)} onChange={() => toggle(f.path)} />)}{extra.map((p) => <Checkbox key={p} label={pathLabel(p)} checked onChange={() => toggle(p)} />)}</div>}</Loaded>
+        <Loaded query={folders}>{(list) => <div className="grid gap-2 sm:grid-cols-2">{list.map((f) => <Checkbox key={f.path} label={`${t(f.label)} (${f.file_count} file, ${formatBytes(f.size)})`} checked={isChosen(f)} onChange={() => toggle(f)} />)}{extra.map((p) => <Checkbox key={p} label={pathLabel(p)} checked onChange={() => setPaths((old) => new Set([...old].filter((other) => other !== p)))} />)}</div>}</Loaded>
         <p className="mt-2 text-xs text-muted">{t('Per scegliere singoli file, selezionali in')} <Link className="underline" to={`/files?device=${backup.device_id}&backup=${backup.id}`}>{t('Esplora file')}</Link>{t(', e le singole app in')} <Link className="underline" to={`/apps?device=${backup.device_id}&backup=${backup.id}`}>{t('Applicazioni')}</Link>.</p>
         {[...paths].some((p) => p === 'apks' || p.startsWith('apks/')) && <p className="mt-2 rounded-lg bg-raised px-3 py-2 text-sm">{t('Android chiederà conferma sul telefono per ogni app, a meno di usare il debug wireless dall’app. Le app tornano senza accessi, chat e impostazioni.')}</p>}
         {[...paths].some((p) => p.startsWith('play/')) && <p className="mt-2 rounded-lg bg-raised px-3 py-2 text-sm">{t('Per le app del Play Store il telefono apre una scheda alla volta e tu tocchi Installa. Arriva la versione più recente, con l’account Google del telefono.')}</p>}
         {paths.has(MESSAGES) && <p className="mt-2 rounded-lg bg-raised px-3 py-2 text-sm">{t('Per importare gli SMS, l’app deve diventare per pochi minuti quella predefinita per i messaggi. Gli MMS restano consultabili nel backup.')}</p>}
+        {chats && <ChatSteps />}
       </fieldset>
       <Field label={t('3. Se un file esiste già ed è diverso')}><Select value={policy} onChange={(e) => setPolicy(e.target.value)}><option value="rename">{t('Conserva entrambi, rinominando quello ripristinato')}</option><option value="skip">{t('Lascia quello sul telefono')}</option><option value="overwrite">{t('Sostituisci quello sul telefono')}</option></Select></Field>
       {policy === 'overwrite' && <p className="rounded-lg bg-warn/10 px-3 py-2 text-sm text-warn">{t('I file diversi già presenti sul telefono andranno persi.')}</p>}

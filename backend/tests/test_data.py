@@ -1,10 +1,12 @@
 import io
 import json
+import os
 from pathlib import Path
 
 from helpers import Web, backup, write
 from PIL import Image
 
+from atm.engine import paths
 from atm.parsers.vcard import parse_vcards
 from atm.parsers.whatsapp import parse_chat
 
@@ -83,6 +85,7 @@ def test_structured_views(tmp_path: Path) -> None:
     assert Image.open(io.BytesIO(large.content)).size == (1280, 640)
     assert web.status("GET", f"/files/{ids['rotta.jpg']}/thumbnail") == 415
     assert web.ok("GET", f"/files/{ids['a.jpg']}/exif")["Model"] == "SM-S948B"
+    assert web.ok("GET", f"{base}/whatsapp")["copies"] == []
     chat = web.ok("GET", f"{base}/chats")[0]
     assert web.ok("GET", f"/files/{chat['id']}/chat")["messages"][0]["sender"] == "Anna"
 
@@ -143,3 +146,34 @@ def test_contact_comparison(tmp_path: Path) -> None:
     elsewhere = web.pair("Altro telefono")
     other = backup(web, elsewhere, tmp_path)["id"]
     assert web.status("GET", f"/backups/{second}/contacts/diff/{other}") == 404
+
+
+def test_encrypted_copies_of_whatsapp(tmp_path: Path) -> None:
+    personal, business = paths.WHATSAPP.values()
+    write(tmp_path, {
+        f"{personal}/Databases/msgstore.db.crypt15": b"1" * 10,
+        f"{personal}/Databases/msgstore-increment-1-2026-12-27.1.db.crypt15": b"2" * 5,
+        f"{personal}/Backups/wa.db.crypt15": b"3" * 3,
+        f"{personal}/Media/WhatsApp Images/a.jpg": b"4",
+        f"{business}/Databases/.nomedia": b"",
+        f"{business}/Media/b.jpg": b"5",
+    })  # fmt: skip
+    os.utime(tmp_path / f"{personal}/Databases/msgstore.db.crypt15", (2000, 2000))
+    os.utime(tmp_path / f"{personal}/Databases/msgstore-increment-1-2026-12-27.1.db.crypt15", (1000, 1000))
+    web = Web()
+    phone = web.pair()
+    done = backup(web, phone, tmp_path)
+    copies = web.ok("GET", f"/backups/{done['id']}/whatsapp")["copies"]
+    assert copies == [{
+        "package": "com.whatsapp", "label": "WhatsApp", "file_count": 3, "size": 18, "latest_ms": 2_000_000,
+        "paths": [f"{personal}/Databases", f"{personal}/Backups"],
+    }]  # fmt: skip
+    # What the page offers is what the phone receives: every file of the copy and nothing else.
+    restore = web.ok("POST", "/restores", json={
+        "backup_id": done["id"], "target_device_id": phone.state["device_id"], "paths": copies[0]["paths"],
+    })  # fmt: skip
+    plan = phone.ok("GET", f"/restores/{restore['id']}")["files"]
+    assert [f["name"] for f in plan] == [
+        "wa.db.crypt15", "msgstore-increment-1-2026-12-27.1.db.crypt15", "msgstore.db.crypt15",
+    ]  # fmt: skip
+    assert Web().status("GET", f"/backups/{done['id']}/whatsapp") == 404

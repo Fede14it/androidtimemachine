@@ -60,6 +60,7 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
                 record(KIND, startedAt, false, app.getString(R.string.restore_no_space))
                 return@withContext Result.failure()
             }
+            val chats = WhatsAppChats.makeRoom(target, files, plan.conflictPolicy, ::sha256)
             var restored = 0
             var skipped = 0
             val failed = mutableListOf<ClientError>()
@@ -67,6 +68,14 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
                 currentCoroutineContext().ensureActive()
                 showProgress(app.getString(R.string.restore_running, index + 1, files.size), force = index == 0)
                 try {
+                    when (chats[WhatsAppChats.folderOf(file.path)]) {
+                        WhatsAppChats.Room.KEPT -> {
+                            skipped++
+                            return@forEachIndexed
+                        }
+                        WhatsAppChats.Room.BLOCKED -> throw FileRejectedException("impossibile spostare la copia di WhatsApp già presente")
+                        else -> Unit
+                    }
                     val staged = Staging.handles(file.path)
                     val outcome = restore(restoreId, file, if (staged) "overwrite" else plan.conflictPolicy)
                     // Applications and messages are not restored yet: the person has to confirm them.
@@ -82,6 +91,12 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
             for (file in files) if (appOf(file.path)?.first in broken) destination(restoreId, file.path)?.delete()
             if (toInstall.isNotEmpty()) app.staging.keepStoreApps(restoreId, toInstall)
             app.staging.publish(restoreId)
+            val missed = failed.mapNotNull { WhatsAppChats.folderOf(it.path) }.toSet()
+            val complete = files.map { it.path }.filter { path ->
+                WhatsAppChats.folderOf(path)?.let { chats[it] == WhatsAppChats.Room.READY && it !in missed } == true
+            }
+            val reopened = WhatsAppChats.packagesOf(complete)
+            if (reopened.isNotEmpty()) app.preferences.restoredChats += reopened
             val apps = present.map { RestoredApp(it, "already_installed") } +
                 files.mapNotNull { appOf(it.path)?.first }.distinct()
                     .map { if (it in broken) RestoredApp(it, "failed", "pacchetto non ricevuto") else RestoredApp(it, "waiting") } +
@@ -95,7 +110,7 @@ class RestoreWorker(context: Context, parameters: WorkerParameters) : LongWorker
                 val answer = restoreReport(auth, restoreId, report)
                 if (!answer.isSuccessful) throw HttpException(answer)
             }
-            val waiting = apps.any { it.state == "waiting" } || messages?.state == "waiting"
+            val waiting = apps.any { it.state == "waiting" } || messages?.state == "waiting" || reopened.isNotEmpty()
             val counts = app.getString(R.string.restore_done, restored, skipped, failed.size)
             record(KIND, startedAt, failed.isEmpty(), if (waiting) "$counts. ${app.getString(R.string.restore_confirm)}" else counts)
             if (waiting) {

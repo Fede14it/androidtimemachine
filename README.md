@@ -19,9 +19,9 @@ singoli file e una dashboard web in italiano. Funziona senza root e senza serviz
 
 ## Cosa non può fare
 
-Senza root nessun programma può copiare i dati privati delle altre applicazioni: chat di WhatsApp, salvataggi
-dei giochi, accessi e password. Android lo impedisce di proposito. Per questi dati servono le funzioni di
-backup delle applicazioni stesse. [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) elenca ogni categoria.
+Senza root nessun programma può copiare i dati privati delle altre applicazioni: salvataggi dei giochi, accessi e
+password. Android lo impedisce di proposito. Per questi dati servono le funzioni di backup delle applicazioni stesse.
+Di WhatsApp si salva la copia cifrata delle chat che l'app lascia nella memoria condivisa: la riapre solo WhatsApp. [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) elenca ogni categoria.
 
 ## Avvio rapido
 

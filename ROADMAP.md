@@ -27,6 +27,7 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | --- | --- |
 | Deduplicazione, retention per dispositivo, protezione, pulizia, controllo periodico | Fatto |
 | Galleria, contatti, SMS, chiamate, inventario delle app, chat WhatsApp esportate | Fatto |
+| Copia cifrata delle chat di WhatsApp: backup, ripristino e guida | Fatto; chat riaperte in WhatsApp su un telefono vero |
 | Confronto tra backup | Fatto |
 | Backup a tappe per i telefoni molto pieni | Fatto: 25.646 file e 22 GB da un Galaxy M51 in 87 minuti |
 | Invio di più file insieme | Fatto sul server; app compilata, da provare su un telefono |
