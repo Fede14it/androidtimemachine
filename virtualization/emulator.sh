@@ -35,6 +35,8 @@ case $command in
     for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
       adb shell settings put global $scale 0
     done
+    # Otherwise "Messages isn't responding" covers the screen and that app receives no more SMS. Android closes it instead.
+    adb shell settings put global hide_error_dialogs 1
     adb shell input keyevent 82
     echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r') pronto." ;;
   stop)
