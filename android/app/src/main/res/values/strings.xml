@@ -92,9 +92,9 @@
     <string name="wireless_help">Con il debug wireless Android installa tutte le app da solo, senza un tocco per ognuna. Basta questo telefono, collegato a una rete Wi-Fi.</string>
     <string name="wireless_developer">Prima attiva le Opzioni sviluppatore: nelle informazioni sul software del telefono tocca sette volte Numero build.</string>
     <string name="wireless_open_info">Apri Informazioni sul telefono</string>
-    <string name="wireless_steps">Accendi Debug wireless, entraci e scegli di associare un dispositivo con un codice. Lascia il codice sullo schermo, abbassa le notifiche e scrivilo in quella di questa app.</string>
-    <string name="wireless_pair">Associa</string>
-    <string name="wireless_needs_notifications">Il codice si scrive in una notifica: consenti le notifiche di questa app.</string>
+    <string name="wireless_steps">Con questo telefono da solo: tocca Associa, accendi Debug wireless, entraci e scegli di associare un dispositivo con un codice. Scrivi il codice nella notifica che compare, senza cambiare app né aprire quelle recenti.</string>
+    <string name="wireless_pair">Associa con il codice</string>
+    <string name="wireless_needs_notifications">Senza notifiche il codice si può scrivere solo qui sotto, con lo schermo diviso.</string>
     <string name="wireless_turn_on">Il telefono è già associato. Accendi Debug wireless e torna qui.</string>
     <string name="wireless_open_settings">Apri Opzioni sviluppatore</string>
     <string name="wireless_install">Installa senza conferme (%1$d)</string>
@@ -110,6 +110,13 @@
     <string name="wireless_leave_on">Lascia acceso</string>
     <string name="wireless_code_title">Codice del debug wireless</string>
     <string name="wireless_code_help">Quando il codice è sullo schermo, scrivilo qui.</string>
+    <string name="wireless_qr">Associa con codice QR</string>
+    <string name="wireless_qr_help">Con un altro schermo: questo telefono inquadra un codice mostrato dalla dashboard, nella pagina Ripristino. È la strada più semplice.</string>
+    <string name="wireless_qr_ready">Il codice QR è nella pagina Ripristino della dashboard, per 5 minuti. Apri le Opzioni sviluppatore, entra in Debug wireless e scegli di associare un dispositivo con codice QR.</string>
+    <string name="wireless_qr_refused">Codice QR non accettato. Tocca di nuovo “Associa con codice QR” e inquadra quello nuovo.</string>
+    <string name="wireless_split_help">Se la finestra del codice si chiude, affianca Impostazioni e questa app con lo schermo diviso e scrivi il codice qui.</string>
+    <string name="wireless_code_send">Usa questo codice</string>
+    <string name="wireless_code_shown">Scrivi qui il codice che vedi sullo schermo, senza chiudere la sua finestra.</string>
     <string name="wireless_code_hint">Sei cifre</string>
     <string name="wireless_code_write">Scrivi il codice</string>
     <string name="wireless_code_wrong">Il codice ha sei cifre. Scrivilo di nuovo.</string>

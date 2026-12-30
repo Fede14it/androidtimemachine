@@ -20,6 +20,7 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 - Confronto dei contatti tra due backup, con esportazione di quelli eliminati.
 - Reinstallazione delle app di un backup, con la conferma di Android, e importazione degli SMS sul telefono.
 - Reinstallazione degli APK senza una conferma per app, tramite il debug wireless del telefono e senza computer.
+- Associazione al debug wireless con un codice QR mostrato dalla dashboard, o con lo schermo diviso.
 - Reinstallazione delle app dal Play Store, una scheda alla volta, a scelta rispetto agli APK del backup.
 
 ### Modificato
@@ -35,6 +36,8 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 - Il backup non si interrompe più quando scade l'accesso dell'app o la rete manca per pochi secondi.
 - La pagina Timeline non si apriva con le versioni recenti di Chrome.
 - Un file letto mentre il server riordina i backup non risulta più danneggiato per errore.
+- App: le Impostazioni di Android si aprono come app separata e la notifica per il codice del debug wireless non chiude
+  più la finestra che lo mostra.
 - App: tutti i permessi sono visibili e si possono concedere in ogni momento, anche dopo un rifiuto.
 - Dispositivi: un permesso che i contenuti scelti non richiedono è indicato come «Non serve» e non più come mancante.
 - Telefoni virtuali: dopo il ritorno a uno snapshot, se Android non risponde il collegamento viene ristabilito.

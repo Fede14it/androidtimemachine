@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import org.androidtimemachine.companion.BuildConfig
 import org.androidtimemachine.companion.CompanionApp
 import org.androidtimemachine.companion.R
+import org.androidtimemachine.companion.adb.PairingCode as WirelessCode
 import org.androidtimemachine.companion.adb.Wireless
 import org.androidtimemachine.companion.backup.BackupJobService
 import org.androidtimemachine.companion.backup.LongWorker
@@ -256,6 +257,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun installSilently() = SilentInstallWorker.start(app)
+
+    /** The dashboard shows a QR code, for the settings of this phone. */
+    fun offerPairing() = launch { WirelessCode.offer(app) }
 
     fun leaveWireless(turnOff: Boolean) {
         app.preferences.wirelessUsed = false

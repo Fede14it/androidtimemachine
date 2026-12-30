@@ -173,3 +173,7 @@ data class RestoredMessages(
 
 @Serializable
 data class RestoreItems(val apps: List<RestoredApp> = emptyList(), val messages: RestoredMessages? = null)
+
+/** Written in a QR code by the server's dashboard, for the settings of this phone. Letters, digits and hyphens only. */
+@Serializable
+data class PairingOffer(val service: String, val password: String)

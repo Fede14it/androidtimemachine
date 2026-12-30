@@ -15,6 +15,7 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
@@ -29,6 +30,12 @@ interface CompanionApi {
 
     @POST("api/device/v1/token")
     suspend fun refresh(@Body body: RefreshRequest): Tokens
+
+    @PUT("api/device/v1/wireless-pairing")
+    suspend fun offerPairing(@Header("Authorization") auth: String, @Body body: PairingOffer): Response<ResponseBody>
+
+    @DELETE("api/device/v1/wireless-pairing")
+    suspend fun withdrawPairing(@Header("Authorization") auth: String): Response<ResponseBody>
 
     @GET("api/device/v1/status")
     suspend fun status(@Header("Authorization") auth: String): DeviceStatus

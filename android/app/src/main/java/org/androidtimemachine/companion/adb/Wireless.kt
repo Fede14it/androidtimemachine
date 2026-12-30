@@ -14,6 +14,10 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -30,12 +34,13 @@ class Wireless(private val app: CompanionApp) {
 
     fun developerOptions(): Boolean = Settings.Global.getInt(app.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
 
-    suspend fun pair(code: String) {
-        val port = port(PAIRING) ?: throw WirelessOffException()
+    /** [secret] is the code on the screen, or the password of a QR code. */
+    suspend fun pair(secret: String, announced: Int? = null) {
+        val port = announced ?: port(PAIRING) ?: throw WirelessOffException()
         withContext(Dispatchers.IO) {
             val identity = app.preferences.adbKey?.let(AdbIdentity::decode)
                 ?: AdbIdentity.create().also { app.preferences.adbKey = it.encoded }
-            AdbPairing.pair(port, code, identity)
+            AdbPairing.pair(port, secret, identity)
             app.preferences.adbPaired = true
         }
     }
@@ -64,7 +69,15 @@ class Wireless(private val app: CompanionApp) {
         }
     }
 
-    private suspend fun port(type: String): Int? {
+    class Announced(val name: String, val port: Int)
+
+    /** Every time this phone gets ready to be paired: it shows a code, or has read a QR code, whose name it takes. */
+    fun pairings(): Flow<Announced> = announced(PAIRING).distinctUntilChangedBy { it.port }
+
+    private suspend fun port(type: String): Int? = withTimeoutOrNull(DISCOVERY_TIMEOUT_MS) { announced(type).firstOrNull()?.port }
+
+    /** What this phone announces for [type]. It ends only if Android refuses the search. */
+    private fun announced(type: String): Flow<Announced> = flow {
         val nsd = app.getSystemService(Context.NSD_SERVICE) as NsdManager
         val found = Channel<NsdServiceInfo>(Channel.UNLIMITED)
         val listener = object : NsdManager.DiscoveryListener {
@@ -82,13 +95,10 @@ class Wireless(private val app: CompanionApp) {
         }
         nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
         try {
-            return withTimeoutOrNull(DISCOVERY_TIMEOUT_MS) {
-                // One at a time, as older versions of Android require.
-                for (service in found) {
-                    val resolved = nsd.resolve(service) ?: continue
-                    if (withContext(Dispatchers.IO) { resolved.isHere() }) return@withTimeoutOrNull resolved.port
-                }
-                null
+            // One at a time, as older versions of Android require.
+            for (service in found) {
+                val resolved = nsd.resolve(service) ?: continue
+                if (withContext(Dispatchers.IO) { resolved.isHere() }) emit(Announced(service.serviceName, resolved.port))
             }
         } finally {
             // Refused if the discovery never started.

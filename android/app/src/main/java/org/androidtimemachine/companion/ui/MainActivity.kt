@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
@@ -291,14 +293,14 @@ private fun SilentInstall(model: MainViewModel, count: Int, visits: Int, enabled
     val app = context.applicationContext as CompanionApp
     val developer = remember(visits) { model.wireless.developerOptions() }
     val on = remember(visits) { model.wireless.isOn() }
-    val paired = remember(visits, enabled) { app.preferences.adbPaired }
+    val message by PairingCode.message.collectAsStateWithLifecycle()
+    val paired = remember(visits, enabled, message) { app.preferences.adbPaired }
+    var code by rememberSaveable { mutableStateOf("") }
     var refused by remember { mutableStateOf(false) }
     val pair = {
         refused = !NotificationManagerCompat.from(context).areNotificationsEnabled()
-        if (!refused) {
-            PairingCode.ask(context)
-            context.openWirelessDebugging()
-        }
+        PairingCode.ask(context)
+        if (!refused) context.openWirelessDebugging()
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { pair() }
     Section(stringResource(R.string.wireless_title)) {
@@ -306,14 +308,26 @@ private fun SilentInstall(model: MainViewModel, count: Int, visits: Int, enabled
         when {
             !developer -> {
                 Text(stringResource(R.string.wireless_developer))
-                Button(onClick = { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }) { Text(stringResource(R.string.wireless_open_info)) }
+                Button(onClick = { context.openSettings(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }) { Text(stringResource(R.string.wireless_open_info)) }
             }
             !paired -> {
+                message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                Text(stringResource(R.string.wireless_qr_help))
+                Button(onClick = model::offerPairing, enabled = enabled) { Text(stringResource(R.string.wireless_qr)) }
+                TextButton(onClick = context::openWirelessDebugging) { Text(stringResource(R.string.wireless_open_settings)) }
                 Text(stringResource(R.string.wireless_steps))
-                Button(onClick = { if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else pair() }, enabled = enabled) {
+                OutlinedButton(onClick = { if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else pair() }, enabled = enabled) {
                     Text(stringResource(R.string.wireless_pair))
                 }
                 if (refused) Text(stringResource(R.string.wireless_needs_notifications), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.wireless_split_help))
+                OutlinedTextField(
+                    code, { code = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.wireless_code_title)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedButton(onClick = { PairingCode.submit(context, code); code = "" }, enabled = enabled && code.length == 6) {
+                    Text(stringResource(R.string.wireless_code_send))
+                }
             }
             on == false -> {
                 Text(stringResource(R.string.wireless_turn_on))
@@ -330,8 +344,12 @@ private fun Context.openWirelessDebugging() {
     val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
         .putExtra(":settings:fragment_args_key", line)
         .putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", line) })
-    startActivity(intent)
+    openSettings(intent)
 }
+
+/** As an app of its own among the recent ones: opened inside this one, it would take its place there. */
+private fun Context.openSettings(intent: Intent) =
+    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
 
 /** Applications to take from the Play Store, one page after the other: the store installs them in the meantime. */
 @Composable

@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 import os
 import shutil
 import uuid
@@ -20,11 +21,12 @@ from sqlalchemy.orm import Session
 
 from atm import events, sessions
 from atm.api import schemas
+from atm.api.devices import WIRELESS_PAIRING_SECONDS, wireless_pairing_key
 from atm.api.restores import play_store_apps, selected_files
 from atm.config import get_settings
 from atm.deps import ApprovedDevice, Db, EnrolledDevice, audit, client_ip
 from atm.engine import snapshot, store
-from atm.events import too_many_attempts
+from atm.events import get_redis, too_many_attempts
 from atm.models import (
     OPEN_BACKUP_STATUSES,
     Backup,
@@ -62,6 +64,14 @@ class DeviceTokens(BaseModel):
 
 class RefreshBody(BaseModel):
     refresh_token: str = Field(max_length=200)
+
+
+class WirelessPairingBody(BaseModel):
+    """What the phone's own settings read from a QR code to pair this app with wireless debugging."""
+
+    # Nothing that has a meaning of its own in the text of the QR code.
+    service: str = Field(pattern=r"^[A-Za-z0-9-]{1,40}$")
+    password: str = Field(pattern=r"^[A-Za-z0-9]{16,64}$")
 
 
 class HeartbeatBody(BaseModel):
@@ -178,6 +188,18 @@ def refresh(body: RefreshBody, db: Db) -> DeviceTokens:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Device is no longer authorized")
     db.commit()
     return _tokens(device, rotated[1])
+
+
+@router.put("/wireless-pairing", status_code=204)
+def offer_wireless_pairing(body: WirelessPairingBody, device: ApprovedDevice) -> None:
+    """Show a QR code in the owner's dashboard for a few minutes. It is never written to the database."""
+    payload = f"WIFI:T:ADB;S:{body.service};P:{body.password};;"
+    get_redis().setex(wireless_pairing_key(device.id), WIRELESS_PAIRING_SECONDS, json.dumps(payload))
+
+
+@router.delete("/wireless-pairing", status_code=204)
+def withdraw_wireless_pairing(device: EnrolledDevice) -> None:
+    get_redis().delete(wireless_pairing_key(device.id))
 
 
 @router.get("/status")

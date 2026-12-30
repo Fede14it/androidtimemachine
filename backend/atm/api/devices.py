@@ -13,6 +13,7 @@ from atm.api import schemas
 from atm.config import RetentionPolicy, get_settings
 from atm.deps import Admin, CurrentUser, Db, OwnedDevice, ReadableDevice, Writer, audit, readable_devices
 from atm.engine import snapshot
+from atm.events import get_redis
 from atm.models import (
     Backup,
     BackupStatus,
@@ -32,6 +33,7 @@ router = APIRouter(prefix="/api/v1/devices", tags=["devices"])
 
 # The companion reports every hour, and Android may delay it.
 ONLINE_WINDOW = timedelta(hours=2)
+WIRELESS_PAIRING_SECONDS = 300
 
 
 class DeviceDetail(schemas.DeviceResponse):
@@ -59,6 +61,16 @@ class EnrollmentResponse(BaseModel):
     server_url: str
     token: str
     qr_payload: str
+
+
+class WirelessPairing(BaseModel):
+    device_id: uuid.UUID
+    device_name: str
+    qr_payload: str
+
+
+def wireless_pairing_key(device_id: uuid.UUID) -> str:
+    return f"atm:wireless:{device_id}"
 
 
 def is_online(device: Device) -> bool:
@@ -140,6 +152,21 @@ def enrollment_state(enrollment_id: uuid.UUID, user: CurrentUser, db: Db) -> dic
     if enrollment is None or enrollment.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Registration not found")
     return {"used": enrollment.used_at is not None, "device_id": enrollment.device_id}
+
+
+@router.get("/wireless-pairings")
+def list_wireless_pairings(user: Writer, db: Db) -> list[WirelessPairing]:
+    """QR codes that the user's phones ask to show. Reading one gives control of the phone: only the owner."""
+    owned = select(Device).where(Device.owner_id == user.id, Device.status == DeviceStatus.APPROVED)
+    devices = db.scalars(owned.order_by(Device.name)).all()
+    if not devices:
+        return []
+    payloads = get_redis().mget([wireless_pairing_key(device.id) for device in devices])
+    return [
+        WirelessPairing(device_id=device.id, device_name=device.name, qr_payload=json.loads(payload))
+        for device, payload in zip(devices, payloads, strict=True)
+        if payload
+    ]
 
 
 @router.get("/{device_id}")
