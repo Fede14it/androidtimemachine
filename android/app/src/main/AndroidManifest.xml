@@ -56,6 +56,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Companion">
 
+        <meta-data
+            android:name="org.androidtimemachine.companion.KIND"
+            android:value="${kind}" />
+
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"

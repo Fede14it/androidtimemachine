@@ -27,7 +27,12 @@ android {
     }
 
     buildTypes {
+        // Read by SelfUpdate in the packages it is offered.
+        debug {
+            manifestPlaceholders["kind"] = "test"
+        }
         release {
+            manifestPlaceholders["kind"] = "published"
             // Signed afterwards by scripts/sign-app.sh: the key never enters the build.
             isMinifyEnabled = false
         }

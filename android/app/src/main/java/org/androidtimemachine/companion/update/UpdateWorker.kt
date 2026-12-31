@@ -1,6 +1,7 @@
 package org.androidtimemachine.companion.update
 
 import android.content.Context
+import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -57,11 +58,14 @@ class UpdateWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             throw error
         } catch (error: UpdateRefusedException) {
             refuse(error.message)
-        } catch (_: NotAuthorizedException) {
+        } catch (error: NotAuthorizedException) {
+            Log.w(TAG, "not downloaded", error)
             Result.failure()
-        } catch (_: HttpException) {
+        } catch (error: HttpException) {
+            Log.w(TAG, "not downloaded", error)
             Result.failure()  // The next contact with the server says what there is now.
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            Log.w(TAG, "tried again later", error)
             if (asked) app.preferences.updateError = app.getString(R.string.server_unreachable)
             later()
         } catch (error: SecurityException) {
@@ -70,6 +74,7 @@ class UpdateWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
     }
 
     private fun refuse(reason: String?): Result {
+        Log.w(TAG, "refused: $reason")
         app.preferences.updateError = reason
         app.preferences.updateHeldUntil = System.currentTimeMillis() + HOLD_MS
         return Result.failure()
@@ -84,6 +89,7 @@ class UpdateWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
 
     companion object {
         const val WORK = "app-update"
+        private const val TAG = "UpdateWorker"
         private const val RELEASE = "release"
         private const val ASKED = "asked"
         private const val HOLD_MS = 24 * 60 * 60 * 1000L

@@ -424,10 +424,11 @@ def update_app(server: Server, phone: Phone, device: str, package: Path, data: P
         ours = [
             line
             for line in log.splitlines()
-            if re.search(r"WM-|timemachine|PackageInst", line) and "/data/" not in line
+            if re.search(r"WM-|timemachine|PackageInst|UpdateWorker", line) and "/data/" not in line
         ]
         jobs = phone.shell("dumpsys", "jobscheduler", PACKAGE)[-6000:]
-        raise SystemExit("\n".join(["the app did not update itself", jobs, *ours[-150:]]))
+        state = phone.shell("run-as", PACKAGE, "grep", "update", "shared_prefs/companion.xml", check=False)
+        raise SystemExit("\n".join(["the app did not update itself", state, jobs, *ours[-150:]]))
     phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
     for _ in range(60):
         state = server.json(f"/devices/{device}")

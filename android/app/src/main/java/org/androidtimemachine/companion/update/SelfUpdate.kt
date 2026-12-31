@@ -4,7 +4,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -56,9 +55,11 @@ class SelfUpdate(private val app: CompanionApp) {
 
     /** Refuses what Android would refuse, and what it would accept but should not take the place of this app. */
     fun check(file: File, release: AppRelease) {
-        val found = app.packageManager.getPackageArchiveInfo(file.path, 0)
+        val found = app.packageManager.getPackageArchiveInfo(file.path, PackageManager.GET_META_DATA)
             ?: throw UpdateRefusedException(app.getString(R.string.update_invalid))
-        problem(app.packageName, BuildConfig.DEBUG, found, release)?.let { throw UpdateRefusedException(app.getString(it)) }
+        // Not FLAG_DEBUGGABLE: Android 15 leaves the flags of a package that is not installed at 0.
+        val test = found.applicationInfo?.metaData?.getString(KIND) != "published"
+        problem(app.packageName, BuildConfig.DEBUG, found, test, release)?.let { throw UpdateRefusedException(app.getString(it)) }
     }
 
     /**
@@ -117,6 +118,7 @@ class SelfUpdate(private val app: CompanionApp) {
 
     companion object {
         const val ALERT = 8
+        private const val KIND = "org.androidtimemachine.companion.KIND"
         private const val ANSWER_MS = 60_000L
 
         /** Set while [install] waits. The answer finds nobody if Android gives it after the process was started again. */
@@ -124,10 +126,10 @@ class SelfUpdate(private val app: CompanionApp) {
         internal var waiting: CompletableDeferred<InstallResult?>? = null
 
         /** A test version and a published one do not replace each other: they accept different servers. */
-        fun problem(packageName: String, debuggable: Boolean, found: PackageInfo, release: AppRelease): Int? = when {
+        fun problem(packageName: String, test: Boolean, found: PackageInfo, foundTest: Boolean, release: AppRelease): Int? = when {
             found.packageName != packageName -> R.string.update_invalid
             PackageInfoCompat.getLongVersionCode(found) != release.versionCode -> R.string.update_invalid
-            ((found.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE != 0) != debuggable -> R.string.update_other_kind
+            foundTest != test -> R.string.update_other_kind
             else -> null
         }
     }
