@@ -120,10 +120,10 @@ def screen(phone: Phone) -> str:
 
 def tap(phone: Phone, *labels: str, seconds: int = 60, scroll: bool = False, beside: str = "") -> None:
     """Touches the first of these texts that appears, as a person would, once `beside` is on screen too."""
-    seen = ""
+    seen, start, end = "", "1000", "600"
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        seen = screen(phone)
+        before, seen = seen, screen(phone)
         for label in labels if beside.lower() in seen.lower() else ():
             pattern = (
                 rf'text="{re.escape(label)}"[^>]*enabled="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
@@ -132,8 +132,11 @@ def tap(phone: Phone, *labels: str, seconds: int = 60, scroll: bool = False, bes
                 left, top, right, bottom = map(int, found.groups())
                 phone.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
                 return
-        if scroll:
-            phone.shell("input", "swipe", "300", "1000", "300", "600", "300")
+        # Nothing can be read while the screen moves: scrolling then would pass over what is looked for.
+        if scroll and seen:
+            if seen == before:
+                start, end = end, start  # The end of the page.
+            phone.shell("input", "swipe", "300", start, "300", end, "800")
         time.sleep(1)
     raise SystemExit(f"{labels} never appeared:\n{seen}")
 
