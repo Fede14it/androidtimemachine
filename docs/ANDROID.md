@@ -4,12 +4,15 @@ Richiede Android 10 o successivo. Non usa root, servizi Google né librerie prop
 
 ## Installazione
 
-1. Scarica l'APK: per ora è l'allegato `companion-debug` dell'ultima esecuzione della CI, oppure si compila con
-   `cd android && ./gradlew assembleDebug`.
-2. Aprilo sul telefono e consenti l'installazione da quella fonte, oppure usa `adb install app-debug.apk`.
+1. Nella dashboard apri **Dispositivi → Associa telefono**: se il server ha una versione pubblicata, mostra il link per
+   scaricarla e l'indirizzo da aprire sul telefono. In alternativa usa l'APK della release `app-v…` su GitHub.
+2. Aprilo sul telefono e consenti l'installazione da quella fonte, oppure usa `adb install`.
 3. Se Play Protect o la verifica degli sviluppatori bloccano il file, l'installazione con `adb` resta possibile.
 
-La versione di debug è firmata con una chiave diversa a ogni compilazione: per aggiornarla va prima disinstallata.
+Le versioni successive arrivano dal server e si installano da sole: vedi [RELEASES](RELEASES.md).
+
+L'allegato `companion-debug` della CI è una versione di prova, firmata con una chiave diversa a ogni compilazione: per
+aggiornarla va prima disinstallata.
 
 ## Associazione
 
@@ -28,7 +31,7 @@ pulsante apre le impostazioni dell'app; da lì si possono anche togliere i perme
 | Nessuna restrizione della batteria | Backup lunghi a schermo spento |
 | Contatti, Calendario | Esportazione in VCF e ICS |
 | SMS, Registro chiamate | Consultazione dalla dashboard |
-| Installazione di app sconosciute | Solo per reinstallare le app di un backup |
+| Installazione di app sconosciute | Per reinstallare le app di un backup; su Android 10 e 11 anche per aggiornare questa |
 | App predefinita per i messaggi | Solo durante l'importazione degli SMS |
 | Posizione, anche in background | Solo se limiti i backup a certe reti: Android la richiede per leggere il nome del Wi-Fi |
 
@@ -185,12 +188,11 @@ Per riavere le chat:
 
 ## APK firmato
 
-La chiave di firma non sta nel repository. Per creare un APK di rilascio:
+La chiave di firma non sta nel repository. Come crearla e come vengono pubblicate le versioni: [RELEASES](RELEASES.md).
+Per firmare un APK compilato da te:
 
 ```sh
-keytool -genkeypair -keystore ~/atm.jks -alias atm -keyalg RSA -keysize 4096 -validity 10000
-export ATM_KEYSTORE=~/atm.jks ATM_KEYSTORE_PASSWORD=... ATM_KEY_ALIAS=atm ATM_KEY_PASSWORD=...
-cd android && ./gradlew assembleRelease
+cd android && ./gradlew assembleRelease && cd ..
+export ATM_KEYSTORE=~/chiave-atm/atm.jks ATM_KEYSTORE_PASSWORD=...
+scripts/sign-app.sh android/app/build/outputs/apk/release/app-release-unsigned.apk app.apk
 ```
-
-Conserva la chiave: senza, un aggiornamento richiede di disinstallare l'app.

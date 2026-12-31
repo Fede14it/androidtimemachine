@@ -62,5 +62,6 @@ Stato effettivo. **Fatto** significa che esiste una prova eseguita, elencata in 
 | OIDC | Fatto con un provider simulato; da provare con Authentik |
 | Metriche Prometheus | Fatto |
 | Snapshot ZFS dall'interfaccia, tramite l'API di TrueNAS | Da fare: per ora si configurano in TrueNAS |
-| APK firmato e aggiornamenti dell'app | Da fare: serve la chiave del proprietario |
+| APK firmato e immagini Docker pubblicati da GitHub | Scritto; firma provata in locale, serve la chiave del proprietario |
+| Aggiornamento automatico dell'app | Scritto; prova su Android virtuale nella CI, da provare su un telefono |
 | Traduzione inglese completa | Da fare: la struttura c'è |

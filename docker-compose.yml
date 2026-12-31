@@ -7,7 +7,7 @@ x-hardening: &hardening
 
 x-backend: &backend
   <<: *hardening
-  image: android-time-machine-backend:${ATM_VERSION:-latest}
+  image: ${ATM_IMAGES:-ghcr.io/fede14it/androidtimemachine}-backend:${ATM_VERSION:-latest}
   build: ./backend
   # Must be able to write to ATM_DATA_PATH, which matters above all on NFS.
   user: "${ATM_UID:-10001}:${ATM_GID:-10001}"
@@ -84,7 +84,7 @@ services:
 
   web:
     <<: *hardening
-    image: android-time-machine-web:${ATM_VERSION:-latest}
+    image: ${ATM_IMAGES:-ghcr.io/fede14it/androidtimemachine}-frontend:${ATM_VERSION:-latest}
     build: ./frontend
     environment:
       ATM_TRUSTED_PROXY: ${ATM_TRUSTED_PROXY:-127.0.0.1}

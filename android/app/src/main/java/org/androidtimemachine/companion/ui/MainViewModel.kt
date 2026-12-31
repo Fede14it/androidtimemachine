@@ -43,6 +43,7 @@ import org.androidtimemachine.companion.backup.LongWorker
 import org.androidtimemachine.companion.backup.Schedule
 import org.androidtimemachine.companion.backup.deviceInfo
 import org.androidtimemachine.companion.data.Run
+import org.androidtimemachine.companion.net.AppRelease
 import org.androidtimemachine.companion.net.EnrollRequest
 import org.androidtimemachine.companion.net.NotAuthorizedException
 import org.androidtimemachine.companion.net.PairingCode
@@ -60,6 +61,7 @@ import org.androidtimemachine.companion.restore.StoreApp
 import org.androidtimemachine.companion.restore.WhatsAppChats
 import org.androidtimemachine.companion.sms.MessageImportWorker
 import org.androidtimemachine.companion.sms.TemporarySmsApp
+import org.androidtimemachine.companion.update.UpdateWorker
 import retrofit2.HttpException
 
 enum class Stage { UNPAIRED, PENDING, READY, REVOKED }
@@ -82,6 +84,10 @@ data class UiState(
     val installing: String? = null,
     /** The person's own app for messages, when it has to be chosen again. */
     val smsAppToChoose: String? = null,
+    /** A newer version of this app, on the server. */
+    val update: AppRelease? = null,
+    val updating: Boolean = false,
+    val updateError: String? = null,
     /** Wireless debugging was used here and may still be on. */
     val wirelessUsed: Boolean = false,
 )
@@ -162,8 +168,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ContextCompat.registerReceiver(app, installations, added, ContextCompat.RECEIVER_NOT_EXPORTED)
         // A restore or an import that ends leaves something else to show.
         viewModelScope.launch { runs.collect { settle() } }
+        viewModelScope.launch {
+            // An update that waits for the app to be closed is not running.
+            work.getWorkInfosForUniqueWorkFlow(UpdateWorker.WORK).collect { infos ->
+                mutableState.update { state ->
+                    state.copy(updating = infos.any { it.state == WorkInfo.State.RUNNING }, updateError = app.preferences.updateError)
+                }
+            }
+        }
         viewModelScope.launch { progress.map { it == null }.distinctUntilChanged().collect { settle() } }
     }
+
+    fun updateNow(release: AppRelease) = UpdateWorker.start(app, release)
 
     override fun onCleared() = app.unregisterReceiver(installations)
 
@@ -196,7 +212,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             confirmations.send()
             val answer = Schedule.synchronize(app)
             mutableState.update {
-                it.copy(stage = Stage.READY, policy = answer.policy, restores = answer.restores, nextRun = Schedule.nextRun(app))
+                it.copy(
+                    stage = Stage.READY, policy = answer.policy, restores = answer.restores, nextRun = Schedule.nextRun(app),
+                    update = answer.appRelease?.takeIf { release -> release.versionCode > BuildConfig.VERSION_CODE },
+                )
             }
         }
     }

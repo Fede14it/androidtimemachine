@@ -68,6 +68,15 @@ class Preferences(context: Context) {
         get() = store.getInt(FAILED_ATTEMPTS, 0)
         set(value) = store.edit { putInt(FAILED_ATTEMPTS, value) }
 
+    /** Until then the app does not try to update itself: Android asked the person, or refused. */
+    var updateHeldUntil: Long
+        get() = store.getLong(UPDATE_HELD, 0)
+        set(value) = store.edit(commit = true) { putLong(UPDATE_HELD, value) }
+
+    var updateError: String?
+        get() = store.getString(UPDATE_ERROR, null)
+        set(value) = store.edit(commit = true) { putString(UPDATE_ERROR, value) }
+
     fun pair(serverUrl: String, refreshToken: String) {
         store.edit(commit = true) { putString(SERVER, serverUrl) }
         this.refreshToken = refreshToken
@@ -116,6 +125,8 @@ class Preferences(context: Context) {
         const val WIRELESS_USED = "wireless_used"
         const val CHATS = "restored_chats"
         const val FAILED_ATTEMPTS = "failed_attempts"
+        const val UPDATE_HELD = "update_held_until"
+        const val UPDATE_ERROR = "update_error"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "atm-credentials"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

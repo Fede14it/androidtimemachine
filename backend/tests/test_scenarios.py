@@ -319,7 +319,8 @@ def test_09_restore_on_a_second_device(web: Web, phone: Agent, tmp_path: Path) -
         "backup_id": done["id"], "target_device_id": other.state["device_id"],
         "paths": ["storage/DCIM", "storage/Documents/doc.txt"],
     })  # fmt: skip
-    assert other.ok("POST", "/heartbeat", json={"info": {}})["restores"] == [restore["id"]]
+    answer = other.ok("POST", "/heartbeat", json={"info": {}})
+    assert (answer["restores"], answer["app_release"]) == ([restore["id"]], None)
     assert phone.call("GET", f"/restores/{restore['id']}").status_code == 404
     report = other.restore(restore["id"], target)
     assert report == {"restored": 3, "skipped": 0, "failed": []}

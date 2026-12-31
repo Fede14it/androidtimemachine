@@ -19,7 +19,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from atm import events, sessions
+from atm import app_release, events, sessions
 from atm.api import schemas
 from atm.api.devices import WIRELESS_PAIRING_SECONDS, wireless_pairing_key
 from atm.api.restores import play_store_apps, selected_files
@@ -222,7 +222,11 @@ def heartbeat(body: HeartbeatBody, device: ApprovedDevice, db: Db) -> dict[str, 
             RestoreRequest.target_device_id == device.id, RestoreRequest.status.in_(["pending", "running"])
         )
     )
-    return {"policy": schemas.BackupPolicy(**device.policy).model_dump(), "restores": list(pending)}
+    return {
+        "policy": schemas.BackupPolicy(**device.policy).model_dump(),
+        "restores": list(pending),
+        "app_release": app_release.current(),
+    }
 
 
 # --- upload ------------------------------------------------------------------------------------------

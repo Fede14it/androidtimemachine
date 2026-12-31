@@ -83,6 +83,16 @@ import org.androidtimemachine.companion.restore.RestoreTarget
 import org.androidtimemachine.companion.restore.StoreApp
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as CompanionApp).onScreen = true
+    }
+
+    override fun onStop() {
+        (application as CompanionApp).onScreen = false
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -177,6 +187,14 @@ private fun Ready(model: MainViewModel, state: UiState, visits: Int) {
     val runs by model.runs.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    state.update?.let { release ->
+        Section(stringResource(R.string.update_title)) {
+            Text(stringResource(R.string.update_help, release.versionName))
+            state.updateError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (state.updating) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Button(onClick = { model.updateNow(release) }, enabled = progress == null && !state.updating) { Text(stringResource(R.string.update_now)) }
+        }
+    }
     for (id in state.restores) {
         Section(stringResource(R.string.restore_title)) {
             Text(stringResource(R.string.restore_help))

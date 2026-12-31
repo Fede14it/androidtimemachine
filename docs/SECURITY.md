@@ -14,6 +14,7 @@ compromesso di distruggerli.
 | --- | --- | --- |
 | Telefono rubato o infetto cancella la cronologia | Il protocollo del telefono non ha alcuna operazione di eliminazione; può solo aggiungere backup | Può inviare backup vuoti: le versioni precedenti restano secondo la retention, e si possono proteggere |
 | Un'altra app sostituisce un APK prima della reinstallazione | Pacchetti verificati con SHA-256 e tenuti nella memoria privata; Android chiede conferma e controlla la firma | Un telefono già compromesso |
+| Il server offre ai telefoni un'app modificata | Android accetta solo la firma dell'app installata; la chiave sta nei segreti di GitHub e viene usata in un job separato dalla compilazione | Chi può modificare `main` o i flussi di GitHub può far pubblicare codice a suo nome; alla prima installazione la firma non viene confrontata con nulla |
 | Telefono compromesso legge i dati di altri | Il token vale per un solo dispositivo; chiave Keystore, revoca immediata dalla dashboard | Può leggere i ripristini chiesti per quel telefono |
 | Qualcuno registra un telefono estraneo | Codice monouso valido 10 minuti, più approvazione manuale | Nessuno senza accesso alla dashboard |
 | Furto dei dischi o del NAS | Repository cifrati (AES-256 di restic) | L'area di lavoro e il database contengono dati in chiaro: usare un disco cifrato |

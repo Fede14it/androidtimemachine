@@ -31,6 +31,7 @@ os.environ |= {
     "ATM_COOKIE_SECURE": "false",
     "ATM_PUBLIC_URL": "http://testserver",
     "ATM_MIN_FREE_BYTES": "0",
+    "ATM_GITHUB_REPOSITORY": "",
     "ATM_LOGIN_ATTEMPTS_PER_MINUTE": "5",
 }
 sys.path[:0] = [str(BACKEND.parent / "scripts"), str(BACKEND.parent / "virtualization")]

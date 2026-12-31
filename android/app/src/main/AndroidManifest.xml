@@ -33,6 +33,8 @@
 
     <!-- Restored applications are installed by Android, which asks for each one. Not used with wireless debugging. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- From Android 12 the app replaces itself with a newer version without a question. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Messages that arrive while the app imports SMS. Android grants them with the role and takes them back. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_MMS" />
@@ -80,6 +82,11 @@
             tools:node="merge" />
 
         <receiver android:name=".adb.PairingCodeReceiver" android:exported="false" />
+        <receiver android:name=".update.UpdateReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- What Android asks of a default app for messages. Switched on only during an import: see TemporarySmsApp. -->
         <receiver

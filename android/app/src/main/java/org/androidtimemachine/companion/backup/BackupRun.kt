@@ -83,8 +83,22 @@ class BackupRun(private val app: CompanionApp, private val show: suspend (text: 
         Run(kind = KIND, startedAt = startedAt, finishedAt = System.currentTimeMillis(), success = success, message = message),
     )
 
+    /** What [whileIdle] ran and returned. */
+    class Ran<T>(val value: T)
+
     companion object {
         const val KIND = "backup"
+
+        /** Runs [block] while no backup can start, or returns null if one is running. */
+        suspend fun <T> whileIdle(block: suspend () -> T): Ran<T>? {
+            if (!running.tryLock()) return null
+            try {
+                return Ran(block())
+            } finally {
+                running.unlock()
+            }
+        }
+
         private const val STOPPING_MS = 30_000L
         private val running = Mutex()
     }

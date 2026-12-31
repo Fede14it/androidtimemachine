@@ -62,6 +62,12 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
+      # A newer version of the app, to which the one under test updates itself on the virtual phone.
+      - run: |
+          ./gradlew --no-daemon assembleDebug
+          mkdir -p app/build/outputs/apk/update
+          mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/update/app-update.apk
+        env: { ATM_APP_VERSION: 99.0.0 }
       - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
         with:
@@ -96,6 +102,7 @@ jobs:
           scripts/init-env.sh
           sed -i -e 's/^ATM_COOKIE_SECURE=.*/ATM_COOKIE_SECURE=false/' -e 's|^ATM_PUBLIC_URL=.*|ATM_PUBLIC_URL=http://10.0.2.2:8080|' \
             -e 's/^ATM_CHECKPOINT_BYTES=.*/ATM_CHECKPOINT_BYTES=5000000/' \
+            -e 's/^ATM_GITHUB_REPOSITORY=.*/ATM_GITHUB_REPOSITORY=/' \
             -e "s/^ATM_UID=.*/ATM_UID=$(id -u)/" -e "s/^ATM_GID=.*/ATM_GID=$(id -g)/" \
             -e "s/^ATM_VIRTUAL_TOKEN=.*/ATM_VIRTUAL_TOKEN=$(openssl rand -hex 32)/" \
             -e 's|^ATM_VIRTUAL_URL=.*|ATM_VIRTUAL_URL=http://172.17.0.1:8090|' .env
@@ -109,7 +116,8 @@ jobs:
         run: |
           virtualization/emulator.sh start phone
           python3 tests/e2e/companion.py --app apk/debug/app-debug.apk \
-            --tests apk/androidTest/debug/app-debug-androidTest.apk --output backup-id --screenshots screenshots
+            --tests apk/androidTest/debug/app-debug-androidTest.apk --output backup-id --screenshots screenshots \
+            --update apk/update/app-update.apk --data data
           virtualization/emulator.sh stop
           adb kill-server  # The next step checks that no virtual phone opens the adb ports here.
           rm -rf ~/.android/avd/phone.*

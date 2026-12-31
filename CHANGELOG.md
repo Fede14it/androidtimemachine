@@ -21,10 +21,14 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it-IT/1.1.0/) e i
 - Reinstallazione delle app di un backup, con la conferma di Android, e importazione degli SMS sul telefono.
 - Reinstallazione degli APK senza una conferma per app, tramite il debug wireless del telefono e senza computer.
 - Associazione al debug wireless con un codice QR mostrato dalla dashboard, o con lo schermo diviso.
+- Versioni pubblicate da sole dopo ogni modifica: immagini Docker del server e APK firmato, con numeri separati e solo
+  per la parte cambiata.
+- L'app si aggiorna da sola dal proprio server quando nessuno la usa; la dashboard offre l'APK per la prima installazione.
 - Reinstallazione delle app dal Play Store, una scheda alla volta, a scelta rispetto agli APK del backup.
 
 ### Modificato
 
+- Le immagini Docker si chiamano `ghcr.io/fede14it/androidtimemachine-backend` e `-frontend`, anche se compilate in locale.
 - Da Android 14 il backup avviato a mano può durare fino a 12 ore di seguito invece di 6 al giorno.
 - L'app invia fino a quattro file insieme e legge i successivi nel frattempo: con molti file piccoli
   il primo backup dura molto meno.

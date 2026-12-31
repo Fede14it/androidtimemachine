@@ -75,6 +75,13 @@
     <string name="restore_running">Ripristino in corso: %1$d di %2$d</string>
     <string name="restore_done">%1$d ripristinati, %2$d saltati, %3$d non riusciti</string>
     <string name="restore_no_space">Spazio insufficiente sul telefono</string>
+    <string name="update_title">Nuova versione dell’app</string>
+    <string name="update_help">È disponibile la versione %1$s. L’app si aggiorna da sola quando non la usi. Se la aggiorni ora si chiude: poi riaprila. Impostazioni e associazione restano.</string>
+    <string name="update_now">Aggiorna ora</string>
+    <string name="update_confirm">Tocca per confermare l’aggiornamento.</string>
+    <string name="update_done">App aggiornata alla versione %1$s</string>
+    <string name="update_invalid">Il pacchetto ricevuto dal server non è quello annunciato.</string>
+    <string name="update_other_kind">Il server offre una versione pubblicata e questa è di prova, o il contrario: installala a mano.</string>
     <string name="restore_ready">Un ripristino attende la tua conferma</string>
     <string name="import_contacts">Importa i contatti ripristinati</string>
     <string name="restore_confirm">App, messaggi o chat del backup attendono un tuo passaggio</string>
