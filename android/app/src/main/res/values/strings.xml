@@ -50,6 +50,8 @@
     <string name="permission_all_files">Accesso a tutti i file</string>
     <string name="permission_battery">Nessuna restrizione della batteria</string>
     <string name="permission_battery_help">Serve per completare i backup lunghi a schermo spento.</string>
+    <string name="permission_install">Installazione di app</string>
+    <string name="permission_install_help">Senza, l’app non può aggiornarsi da sola: ogni volta chiede conferma.</string>
     <string name="permission_notifications">Notifiche</string>
     <string name="permission_contacts">Contatti</string>
     <string name="permission_calendar">Calendario</string>

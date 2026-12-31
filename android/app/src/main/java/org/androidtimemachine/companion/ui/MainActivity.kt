@@ -500,6 +500,9 @@ private fun Permissions(policy: Policy, visits: Int) {
             add(PermissionRow(R.string.permission_battery, context.isBatteryUnrestricted()) {
                 context.open(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
             })
+            add(PermissionRow(R.string.permission_install, context.packageManager.canRequestPackageInstalls()) {
+                context.open(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+            })
             fun runtime(label: Int, permissions: List<String>, needed: Boolean = true) {
                 val settings = permissions.any { it in blocked }
                 add(PermissionRow(label, context.isGranted(permissions), needed, settings) {
@@ -527,6 +530,7 @@ private fun Permissions(policy: Policy, visits: Int) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(row.label))
                     if (row.label == R.string.permission_battery) Hint(stringResource(R.string.permission_battery_help))
+                    if (row.label == R.string.permission_install) Hint(stringResource(R.string.permission_install_help))
                     if (!row.needed) Hint(stringResource(R.string.permission_not_needed))
                     if (row.blocked && !row.granted) Hint(stringResource(R.string.permission_blocked))
                 }

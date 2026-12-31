@@ -398,6 +398,8 @@ def update_app(server: Server, phone: Phone, device: str, package: Path, data: P
         return found[1] if found else ""
 
     before = installed()
+    # Without it Android asks even an app that replaces itself.
+    phone.shell("appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
     assert before != "99.0.0"
     phone.shell("am", "force-stop", PACKAGE)
     phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
@@ -410,14 +412,19 @@ def update_app(server: Server, phone: Phone, device: str, package: Path, data: P
     time.sleep(20)
     assert installed() == before, "the app replaced itself while the person was looking at it"
     phone.shell("input", "keyevent", "HOME")
-    for _ in range(240):
+    for _ in range(80):
         if installed() == "99.0.0":
             break
-        time.sleep(1)
+        time.sleep(3)
     else:
         log = phone.adb("logcat", "-d", "-t", "5000", check=False)
-        ours = [line for line in log.splitlines() if re.search(r"WM-|timemachine|PackageInst", line)]
-        raise SystemExit("\n".join(["the app did not update itself", *ours[-150:]]))
+        ours = [
+            line
+            for line in log.splitlines()
+            if re.search(r"WM-|timemachine|PackageInst", line) and "/data/" not in line
+        ]
+        jobs = phone.shell("dumpsys", "jobscheduler", PACKAGE)[-6000:]
+        raise SystemExit("\n".join(["the app did not update itself", jobs, *ours[-150:]]))
     phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
     for _ in range(60):
         state = server.json(f"/devices/{device}")

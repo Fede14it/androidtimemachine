@@ -70,7 +70,7 @@ che abbia solo il permesso `read:packages`. `docker compose up -d --build` compi
 3. L'app scarica il pacchetto, ne verifica l'hash e si aggiorna quando nessuno la sta usando e non sono in corso backup o
    ripristini. Associazione e impostazioni restano.
 
-Da Android 12 non serve alcuna conferma. Su Android 10 e 11 una notifica chiede di toccare **Aggiorna**, al massimo una
-volta al giorno. Il pulsante **Aggiorna ora** nell'app non aspetta.
+Da Android 12 non serve alcuna conferma, purché nell'app sia concesso il permesso **Installazione di app**. Senza, e
+sempre su Android 10 e 11, una notifica chiede di toccare **Aggiorna**, al massimo una volta al giorno. Il pulsante **Aggiorna ora** nell'app non aspetta.
 
 Una versione di prova (`debug`) non viene sostituita da una pubblicata, né il contrario.

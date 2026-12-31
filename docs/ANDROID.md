@@ -31,7 +31,7 @@ pulsante apre le impostazioni dell'app; da lì si possono anche togliere i perme
 | Nessuna restrizione della batteria | Backup lunghi a schermo spento |
 | Contatti, Calendario | Esportazione in VCF e ICS |
 | SMS, Registro chiamate | Consultazione dalla dashboard |
-| Installazione di app sconosciute | Per reinstallare le app di un backup; su Android 10 e 11 anche per aggiornare questa |
+| Installazione di app sconosciute | Per l'aggiornamento automatico dell'app e per reinstallare le app di un backup |
 | App predefinita per i messaggi | Solo durante l'importazione degli SMS |
 | Posizione, anche in background | Solo se limiti i backup a certe reti: Android la richiede per leggere il nome del Wi-Fi |
 
