@@ -23,6 +23,7 @@ from sqlalchemy import select
 from atm.config import get_settings
 from atm.db import session_scope
 from atm.engine import store
+from atm.events import get_redis
 from atm.models import Backup, Device, Repository
 from atm.security import decrypt_secret
 
@@ -513,3 +514,21 @@ def test_failed_snapshot_is_never_published(
     with session_scope() as db:
         assert db.get_one(Backup, retry["id"]).seq == 2
     assert not store.device_staging(phone.state["device_id"]).exists()
+
+
+def test_wireless_pairing_code_reaches_only_the_owner_and_expires() -> None:
+    owner, other = Web(), Web()
+    phone = owner.pair("M51")
+    offer = {"service": "atm-Ab12", "password": "0123456789abcdefABCDEF"}
+    assert owner.ok("GET", "/devices/wireless-pairings") == []
+    phone.ok("PUT", "/wireless-pairing", json=offer)
+    [shown] = owner.ok("GET", "/devices/wireless-pairings")
+    assert shown["device_name"] == "M51"
+    assert shown["qr_payload"] == "WIFI:T:ADB;S:atm-Ab12;P:0123456789abcdefABCDEF;;"
+    assert other.ok("GET", "/devices/wireless-pairings") == []
+    [key] = get_redis().keys("atm:wireless:*")
+    assert 0 < get_redis().ttl(key) <= 300
+    # Nothing that would add fields to the QR code.
+    assert phone.call("PUT", "/wireless-pairing", json=offer | {"service": "a;P:x"}).status_code == 422
+    phone.ok("DELETE", "/wireless-pairing")
+    assert owner.ok("GET", "/devices/wireless-pairings") == []

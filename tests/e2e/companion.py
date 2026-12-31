@@ -210,15 +210,46 @@ def bounds_centre(node: str) -> tuple[str, str]:
     return str((left + right) // 2), str((top + bottom) // 2)
 
 
-def pair_wireless_debugging(phone: Phone) -> None:
-    """What the person does once: the code is on screen in the settings, and goes into the app's notification."""
+def prepare_wireless_debugging(phone: Phone) -> None:
     phone.shell("svc", "wifi", "enable")
     phone.shell("cmd", "wifi", "connect-network", "AndroidWifi", "open", check=False)
     # What seven touches on the build number do.
     phone.shell("settings", "put", "global", "development_settings_enabled", "1")
+
+
+def qr_codes(server: Server, phone: Phone, expected: int) -> list[dict[str, Any]]:
+    """The app offers one, and takes it back once paired."""
+    for _ in range(60):
+        if len(codes := server.json("/devices/wireless-pairings")) == expected:
+            return codes
+        time.sleep(1)
+    raise SystemExit(f"QR codes: {len(codes)}, not {expected}: {re.findall(r'text="([^"]+)"', screen(phone))}")
+
+
+def pair_with_qr_code(server: Server, phone: Phone) -> None:
+    """The dashboard shows the code. Nothing can hold it before the camera: Android is told what it would read in it."""
     phone.shell("am", "force-stop", PACKAGE)
     phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
-    tap(phone, "Associa", scroll=True)
+    tap(phone, "Associa con codice QR", scroll=True)
+    payload = qr_codes(server, phone, 1)[0]["qr_payload"]
+    read = re.fullmatch(r"WIFI:T:ADB;S:([^;]+);P:([^;]+);;", payload)
+    assert read, payload
+    # IAdbManager.enablePairingByQrCode, the ninth method since Android 11.
+    phone.shell("service", "call", "adb", "9", "s16", read[1], "s16", read[2])
+    qr_codes(server, phone, 0)
+    step("debug wireless associato con il codice QR della dashboard")
+    # The other way starts again from an app that is not paired.
+    phone.shell("am", "force-stop", PACKAGE)
+    preferences = "shared_prefs/companion.xml"
+    phone.shell("run-as", PACKAGE, "sed", "-i", "/adb_/d", preferences)
+    assert "adb_" not in phone.shell("run-as", PACKAGE, "cat", preferences)
+
+
+def pair_with_code(phone: Phone) -> None:
+    """What the person does once: the code is on screen in the settings, and goes into the app's notification."""
+    phone.shell("am", "force-stop", PACKAGE)
+    phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
+    tap(phone, "Associa con il codice", scroll=True)
     tap(phone, "Wireless debugging", scroll=True)
     tap(phone, "Use wireless debugging")
     tap(phone, "Allow")
@@ -248,7 +279,7 @@ def pair_wireless_debugging(phone: Phone) -> None:
     send = next(node for node in screen(phone).split("<node") if "remote_input_send" in node)
     phone.shell("input", "tap", *bounds_centre(send))
     for _ in range(40):
-        if "Fatto. Torna in Android Time Machine" in screen(phone):
+        if "Fatto: il telefono è associato" in screen(phone):
             break
         time.sleep(1)
     else:
@@ -268,7 +299,9 @@ def restore_without_confirmations(server: Server, phone: Phone, device: str, bac
     phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
     tap(phone, "Ripristina")
     until_app(server, "waiting")
-    pair_wireless_debugging(phone)
+    prepare_wireless_debugging(phone)
+    pair_with_qr_code(server, phone)
+    pair_with_code(phone)
     phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
     tap(phone, "Installa senza conferme (1)", scroll=True)
     until_app(server, "installed")

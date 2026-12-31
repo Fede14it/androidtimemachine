@@ -25,6 +25,7 @@ compromesso di distruggerli.
 | Amministratore curioso | L'interfaccia non mostra i contenuti degli altri utenti | Chi ha accesso al server e a `ATM_MASTER_KEY` può leggere tutto |
 | Server compromesso o ransomware | Copia esterna, snapshot ZFS in sola lettura, `ATM_MASTER_KEY` altrove | Senza copia esterna si perde tutto |
 | Dati corrotti sul disco | Controllo settimanale, rilettura a campione dopo ogni backup, hash verificato a ogni lettura | Serve una seconda copia per ripararli |
+| Codice QR per il debug wireless visto da altri | Password casuale, visibile solo al proprietario del telefono, conservata 5 minuti in Valkey e mai nel database, tolta appena serve | Chi la legge in quei minuti e sta sulla stessa rete può associarsi al posto dell'app, se il telefono ha inquadrato il codice. Chi controlla il server la conosce |
 | Chiave del debug wireless rubata dall'app | Creata sul telefono e cifrata con Android Keystore; inutile a debug spento, che l'app propone di spegnere alla fine; nei comandi non entra nulla che arrivi dal backup | Con il debug acceso, chi controlla l'app ha i poteri di `adb` |
 | Applicazione malevola in Android virtuale | Macchina separata, spazio di rete per ogni telefono con ADB irraggiungibile da fuori, token che legge un solo backup e non entra nel telefono | |
 

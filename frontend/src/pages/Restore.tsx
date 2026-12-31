@@ -8,6 +8,7 @@ import { api, type Backup, type ChatCopies, type User } from '@/lib/api'
 import { formatBytes, formatDate } from '@/lib/format'
 import { RESTORE_STATUS, type Tone } from '@/lib/labels'
 import { ChatSteps } from '@/components/ChatSteps'
+import { WirelessPairing } from '@/components/WirelessPairing'
 import { BackupPicker, useDevices, useSelection, WithBackup } from '@/lib/selection'
 
 type RestoreItem = { id: string; target_device_id: string; paths: string[]; status: string; created_at: string; report: Report | null }
@@ -113,6 +114,7 @@ export default function Restore({ user }: { user: User }) {
   const cancel = useMutation({ mutationFn: (id: string) => api(`/restores/${id}/cancel`, 'POST'), onSuccess: () => client.invalidateQueries({ queryKey: ['restores'] }) })
   return (
     <Page title={t('Ripristino')} description={t('Invia file, app e SMS di un backup a un telefono associato. Il telefono verifica ogni file e non sovrascrive nulla senza il tuo consenso.')} action={<BackupPicker selection={selection} />}>
+      {user.role !== 'readonly' && <WirelessPairing />}
       {user.role !== 'readonly' && <WithBackup selection={selection}>{(b) => <Wizard key={b.id} backup={b} initial={initial} />}</WithBackup>}
       <Card><CardTitle>{t('Richieste')}</CardTitle><ErrorText error={cancel.error} />
         <Loaded query={restores}>{(list) => !list.length ? <p className="text-sm text-muted">{t('Nessun ripristino richiesto.')}</p> : (
