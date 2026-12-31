@@ -2,9 +2,12 @@ package org.androidtimemachine.companion.adb
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.database.ContentObserver
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -14,7 +17,9 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
@@ -33,6 +38,19 @@ class Wireless(private val app: CompanionApp) {
     fun isOn(): Boolean? = runCatching { Settings.Global.getInt(app.contentResolver, ENABLED, 0) == 1 }.getOrNull()
 
     fun developerOptions(): Boolean = Settings.Global.getInt(app.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+
+    /** A new number every time the person changes one of these settings, also beside this app on a split screen. */
+    fun changes(): Flow<Long> = callbackFlow {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                trySend(System.nanoTime())
+            }
+        }
+        for (setting in listOf(ENABLED, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED)) {
+            app.contentResolver.registerContentObserver(Settings.Global.getUriFor(setting), false, observer)
+        }
+        awaitClose { app.contentResolver.unregisterContentObserver(observer) }
+    }
 
     /** [secret] is the code on the screen, or the password of a QR code. */
     suspend fun pair(secret: String, announced: Int? = null) {
@@ -78,7 +96,7 @@ class Wireless(private val app: CompanionApp) {
 
     /** What this phone announces for [type]. It ends only if Android refuses the search. */
     private fun announced(type: String): Flow<Announced> = flow {
-        val nsd = app.getSystemService(Context.NSD_SERVICE) as NsdManager
+        val nsd = client()
         val found = Channel<NsdServiceInfo>(Channel.UNLIMITED)
         val listener = object : NsdManager.DiscoveryListener {
             override fun onServiceFound(service: NsdServiceInfo) {
@@ -97,7 +115,7 @@ class Wireless(private val app: CompanionApp) {
         try {
             // One at a time, as older versions of Android require.
             for (service in found) {
-                val resolved = nsd.resolve(service) ?: continue
+                val resolved = resolve(service) ?: continue
                 if (withContext(Dispatchers.IO) { resolved.isHere() }) emit(Announced(service.serviceName, resolved.port))
             }
         } finally {
@@ -105,6 +123,19 @@ class Wireless(private val app: CompanionApp) {
             runCatching { nsd.stopServiceDiscovery(listener) }
         }
     }
+
+    /** Null also for a phone that has left the network: it can still be announced, and Android waits for it forever. */
+    private suspend fun resolve(service: NsdServiceInfo): NsdServiceInfo? {
+        var answered = false
+        val resolved = withTimeoutOrNull(RESOLUTION_TIMEOUT_MS) { client().resolve(service).also { answered = true } }
+        // Until then the same client is refused any other question, and older versions of Android cannot take one back.
+        if (!answered) client = null
+        return resolved
+    }
+
+    /** Android keeps one for each context. */
+    private fun client(): NsdManager = client
+        ?: (app.createConfigurationContext(app.resources.configuration).getSystemService(Context.NSD_SERVICE) as NsdManager).also { client = it }
 
     @Suppress("DEPRECATION")  // What replaces it needs Android 14.
     private suspend fun NsdManager.resolve(service: NsdServiceInfo): NsdServiceInfo? = suspendCancellableCoroutine { answer ->
@@ -137,6 +168,9 @@ class Wireless(private val app: CompanionApp) {
         private const val PAIRING = "_adb-tls-pairing._tcp"
         private const val CONNECTION = "_adb-tls-connect._tcp"
         private const val DISCOVERY_TIMEOUT_MS = 20_000L
+        private const val RESOLUTION_TIMEOUT_MS = 4_000L
+
+        @Volatile private var client: NsdManager? = null
 
         val supported get() = Build.VERSION.SDK_INT >= 30
     }

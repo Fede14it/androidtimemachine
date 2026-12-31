@@ -291,8 +291,9 @@ private fun RestoredApps(model: MainViewModel, state: UiState, visits: Int, enab
 private fun SilentInstall(model: MainViewModel, count: Int, visits: Int, enabled: Boolean) {
     val context = LocalContext.current
     val app = context.applicationContext as CompanionApp
-    val developer = remember(visits) { model.wireless.developerOptions() }
-    val on = remember(visits) { model.wireless.isOn() }
+    val changes by remember { model.wireless.changes() }.collectAsStateWithLifecycle(0L)
+    val developer = remember(visits, changes) { model.wireless.developerOptions() }
+    val on = remember(visits, changes) { model.wireless.isOn() }
     val message by PairingCode.message.collectAsStateWithLifecycle()
     val paired = remember(visits, enabled, message) { app.preferences.adbPaired }
     var code by rememberSaveable { mutableStateOf("") }
@@ -305,13 +306,13 @@ private fun SilentInstall(model: MainViewModel, count: Int, visits: Int, enabled
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { pair() }
     Section(stringResource(R.string.wireless_title)) {
         Text(stringResource(R.string.wireless_help))
+        message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         when {
             !developer -> {
                 Text(stringResource(R.string.wireless_developer))
                 Button(onClick = { context.openSettings(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }) { Text(stringResource(R.string.wireless_open_info)) }
             }
             !paired -> {
-                message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 Text(stringResource(R.string.wireless_qr_help))
                 Button(onClick = model::offerPairing, enabled = enabled) { Text(stringResource(R.string.wireless_qr)) }
                 TextButton(onClick = context::openWirelessDebugging) { Text(stringResource(R.string.wireless_open_settings)) }

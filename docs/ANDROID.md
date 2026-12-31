@@ -100,7 +100,7 @@ wireless** del telefono. Non serve un computer. La prima volta:
 | --- | --- |
 | Codice QR, con un altro schermo | Tocca **Associa con codice QR** e apri la pagina **Ripristino** della dashboard sul computer, su un tablet o su un altro telefono: mostra il codice per 5 minuti. Sul telefono apri **Debug wireless**, scegli di associare un dispositivo con codice QR e inquadralo |
 | Codice nella notifica | Tocca **Associa con il codice**, accendi **Debug wireless**, entraci e scegli di associare un dispositivo con un codice. Scrivilo nella notifica dell'app, che compare da sola |
-| Codice nell'app, con lo schermo diviso | Se la finestra del codice si chiude appena apri le notifiche, affianca Impostazioni e questa app con lo schermo diviso e scrivi il codice nell'app |
+| Codice nell'app, con lo schermo diviso | Se la finestra del codice si chiude appena apri le notifiche, affianca Impostazioni e questa app con lo schermo diviso e scrivi il codice nell'app. Tienilo a mente, perché la tastiera può coprirlo |
 
 Android dimentica il codice se la sua finestra si chiude: non cambiare app e non aprire quelle recenti.
 

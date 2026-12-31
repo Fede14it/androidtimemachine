@@ -45,8 +45,12 @@ object PairingCode {
     /** What became of the last attempt, for who looks at the app instead of the notification. */
     val message: StateFlow<String?> = lastMessage
 
-    fun ask(context: Context) {
+    fun clearMessage() {
         lastMessage.value = null
+    }
+
+    fun ask(context: Context) {
+        clearMessage()
         show(context, context.getString(R.string.wireless_code_help), asking = true)
         watch(context)
     }

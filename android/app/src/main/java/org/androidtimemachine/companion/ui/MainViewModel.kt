@@ -256,7 +256,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun installSilently() = SilentInstallWorker.start(app)
+    fun installSilently() {
+        WirelessCode.clearMessage()
+        SilentInstallWorker.start(app)
+    }
 
     /** The dashboard shows a QR code, for the settings of this phone. */
     fun offerPairing() = launch { WirelessCode.offer(app) }

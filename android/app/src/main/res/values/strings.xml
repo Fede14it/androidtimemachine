@@ -114,7 +114,7 @@
     <string name="wireless_qr_help">Con un altro schermo: questo telefono inquadra un codice mostrato dalla dashboard, nella pagina Ripristino. È la strada più semplice.</string>
     <string name="wireless_qr_ready">Il codice QR è nella pagina Ripristino della dashboard, per 5 minuti. Apri le Opzioni sviluppatore, entra in Debug wireless e scegli di associare un dispositivo con codice QR.</string>
     <string name="wireless_qr_refused">Codice QR non accettato. Tocca di nuovo “Associa con codice QR” e inquadra quello nuovo.</string>
-    <string name="wireless_split_help">Se la finestra del codice si chiude, affianca Impostazioni e questa app con lo schermo diviso e scrivi il codice qui.</string>
+    <string name="wireless_split_help">Se la finestra del codice si chiude, affianca Impostazioni e questa app con lo schermo diviso e scrivi il codice qui. Tienilo a mente: la tastiera può coprirlo.</string>
     <string name="wireless_code_send">Usa questo codice</string>
     <string name="wireless_code_shown">Scrivi qui il codice che vedi sullo schermo, senza chiudere la sua finestra.</string>
     <string name="wireless_code_hint">Sei cifre</string>
@@ -123,7 +123,7 @@
     <string name="wireless_code_refused">Codice non accettato. Fai comparire un codice nuovo nelle impostazioni e scrivi quello.</string>
     <string name="wireless_code_closed">Codice non trovato. Tienilo aperto nelle impostazioni di Debug wireless e scrivilo di nuovo.</string>
     <string name="wireless_pairing">Associazione in corso</string>
-    <string name="wireless_paired">Fatto. Torna in Android Time Machine per installare le app.</string>
+    <string name="wireless_paired">Fatto: il telefono è associato. Ora puoi installare le app da Android Time Machine.</string>
     <string name="wireless_pairing_failed">Associazione non riuscita: %1$s</string>
 
     <string name="store_title">App dal Play Store</string>

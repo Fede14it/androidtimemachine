@@ -279,7 +279,7 @@ def pair_with_code(phone: Phone) -> None:
     send = next(node for node in screen(phone).split("<node") if "remote_input_send" in node)
     phone.shell("input", "tap", *bounds_centre(send))
     for _ in range(40):
-        if "Fatto. Torna in Android Time Machine" in screen(phone):
+        if "Fatto: il telefono è associato" in screen(phone):
             break
         time.sleep(1)
     else:
