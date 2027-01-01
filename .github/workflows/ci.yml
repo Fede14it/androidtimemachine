@@ -14,7 +14,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Only the tests of what changed run: see docs/TESTING.md. The jobs below compare with 'false', so that they all run
+  # if this one fails: a skipped job counts as passed for the protection of main.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      backend: ${{ steps.parts.outputs.backend }}
+      frontend: ${{ steps.parts.outputs.frontend }}
+      app: ${{ steps.parts.outputs.app }}
+      phone: ${{ steps.parts.outputs.phone }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: parts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case $GITHUB_EVENT_NAME in
+            pull_request) base=$(git rev-parse HEAD^1) ;;
+            # Not the previous commit: its tests may have failed, or have been cancelled by this push.
+            push) base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+                    --jq '.workflow_runs[0].head_sha // empty') || base= ;;
+            *) base= ;;
+          esac
+          scripts/changed-parts.sh "$base" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
   backend:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -43,6 +73,8 @@ jobs:
       - run: uv run pytest -q -n 2
 
   frontend:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
@@ -54,7 +86,10 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Also for the virtual phone, which needs the app: then without its own tests.
   android:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.outputs.app != 'false' || needs.changes.outputs.phone != 'false') }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: android } }
     steps:
@@ -68,7 +103,9 @@ jobs:
           mkdir -p app/build/outputs/apk/update
           mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/update/app-update.apk
         env: { ATM_APP_VERSION: 99.0.0 }
-      - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+      - run: ./gradlew --no-daemon $TESTS assembleDebug assembleDebugAndroidTest
+        env:
+          TESTS: ${{ needs.changes.outputs.app != 'false' && 'testDebugUnitTest lintDebug' || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: companion-debug
@@ -81,7 +118,10 @@ jobs:
 
   # The real app on a virtual phone against the real stack, then the backup recovered on virtual phones.
   phone:
-    needs: [backend, frontend, android]
+    needs: [changes, backend, frontend, android]
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.phone != 'false' && needs.android.result == 'success' &&
+      needs.backend.result != 'failure' && needs.frontend.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
