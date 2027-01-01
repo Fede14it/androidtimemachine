@@ -87,6 +87,8 @@ class Staging(private val root: File) {
     /** Restores with messages to import. */
     fun messages(): List<String> = published().map { it.name }.filter { messages(it) != null }
 
+    /** One at a time: a folder that disappears while it is being removed makes the other removal fail. */
+    @Synchronized
     fun removeApp(app: StagedApp) {
         app.folder.parentFile?.deleteRecursively()
     }

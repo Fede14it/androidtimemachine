@@ -2,6 +2,8 @@ package org.androidtimemachine.companion
 
 import android.content.pm.PackageInstaller
 import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CyclicBarrier
 import org.androidtimemachine.companion.net.PlayApp
 import org.androidtimemachine.companion.net.RestoreItems
 import org.androidtimemachine.companion.net.RestorePlan
@@ -46,6 +48,25 @@ class RestoreConfirmationsTest {
         assertEquals(listOf("r1"), staging.messages())
         // A repeated attempt finds the files where they are now.
         assertTrue(staging.fileFor("r1", "apks/org.example.a/12/base.apk")!!.exists())
+    }
+
+    @Test
+    fun `an application settled twice at once disappears without an error`() {
+        // The screen does it when it comes back, and so does the end of the installation.
+        repeat(500) { version ->
+            receive("r1", "apks/org.example.a/$version/base.apk")
+            staging.publish("r1")
+            val app = staging.apps().single()
+            val start = CyclicBarrier(2)
+            val both = List(2) {
+                CompletableFuture.runAsync {
+                    start.await()
+                    staging.removeApp(app)
+                }
+            }
+            both.forEach { it.get() }
+            assertTrue(staging.apps().isEmpty())
+        }
     }
 
     @Test
