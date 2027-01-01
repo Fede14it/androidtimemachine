@@ -12,7 +12,7 @@ Come per le [release](RELEASES.md), partono solo i job di ciò che è cambiato. 
 | `frontend/` | `frontend`, `phone` |
 | `android/` | `android`, `phone` |
 | `virtualization/` | `backend`, `phone` |
-| `tests/e2e/`, `docker-compose.yml`, `scripts/init-env.sh` | `phone` |
+| `tests/e2e/`, `docker-compose.yml`, `.env.example`, `scripts/init-env.sh` | `phone` |
 | `scripts/atm_agent.py` | `backend` |
 | Solo i test di `backend/` o i test unitari di `android/` | Il loro job, senza `phone` |
 | La CI stessa (`ci.yml`, `changed-parts.sh`) | Tutti |

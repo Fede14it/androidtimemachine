@@ -23,4 +23,4 @@ part frontend frontend
 part app android
 # The app and the server together: what Release publishes, and what the test itself needs.
 part phone android ':!android/app/src/test' backend ':!backend/tests' frontend \
-  virtualization tests/e2e docker-compose.yml scripts/init-env.sh
+  virtualization tests/e2e docker-compose.yml .env.example scripts/init-env.sh
