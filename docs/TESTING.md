@@ -2,6 +2,27 @@
 
 Aggiornato al 28 dicembre 2026. Le prove automatiche si ripetono a ogni modifica (`.github/workflows/ci.yml`).
 
+## Quali prove partono nella CI
+
+Come per le [release](RELEASES.md), partono solo i job di ciò che è cambiato. Li sceglie `scripts/changed-parts.sh`.
+
+| Cambia | Job |
+| --- | --- |
+| `backend/` | `backend`, `phone` |
+| `frontend/` | `frontend`, `phone` |
+| `android/` | `android`, `phone` |
+| `virtualization/` | `backend`, `phone` |
+| `tests/e2e/`, `docker-compose.yml`, `scripts/init-env.sh` | `phone` |
+| `scripts/atm_agent.py` | `backend` |
+| Solo i test di `backend/` o i test unitari di `android/` | Il loro job, senza `phone` |
+| La CI stessa (`ci.yml`, `changed-parts.sh`) | Tutti |
+| Solo documentazione o altri script | Nessuno |
+
+`phone` prova app e server insieme, quindi serve quando cambia uno dei due; se l'app non è cambiata, `android` la compila
+soltanto, senza ripeterne i test. Una pull request si confronta con `main`; `main` con l'ultimo commit che ha superato la
+CI, così una modifica la cui prova è fallita o è stata annullata viene riprovata. Nel dubbio parte tutto, e anche
+avviando la CI a mano.
+
 ## Scenari di accettazione
 
 «Client di riferimento» è `scripts/atm_agent.py`, che usa lo stesso protocollo dell'app. «App» è l'APK vero su un
