@@ -72,7 +72,7 @@ git pull && docker compose up -d --build --wait
 ```
 
 Oppure con le immagini già pronte, senza compilare: vedi [RELEASES](RELEASES.md), che spiega anche come l'app si aggiorna
-da sola e perché con il repository privato serve un token.
+da sola.
 
 ## Password dimenticata
 

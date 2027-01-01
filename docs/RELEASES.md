@@ -58,12 +58,15 @@ scripts/backup-system.sh /percorso/della/copia
 git pull && docker compose pull && docker compose up -d --no-build --wait
 ```
 
-Con il repository privato lo sono anche le immagini: prima serve una volta `docker login ghcr.io`, con un token classico
-che abbia solo il permesso `read:packages`. `docker compose up -d --build` compila invece dai sorgenti.
+Alla prima pubblicazione GitHub può creare le immagini private anche se il repository è pubblico. Si rendono pubbliche una
+volta sola, e per sempre, dalla pagina di ognuna: **Package settings → Change visibility**. Un repository privato richiede
+invece `docker login ghcr.io`, con un token classico che abbia solo il permesso `read:packages`.
+
+`docker compose up -d --build` compila invece dai sorgenti.
 
 ## Aggiornare l'app
 
-1. Ogni ora il server cerca l'ultima release dell'app su GitHub e la scarica. Finché il repository è privato serve
+1. Ogni ora il server cerca l'ultima release dell'app su GitHub e la scarica. Con un repository privato serve
    `ATM_GITHUB_TOKEN`: un token a grana fine limitato a questo repository, con il solo permesso **Contents: read**. Con
    `ATM_GITHUB_REPOSITORY` vuoto il server non contatta GitHub.
 2. I telefoni la ricevono dal server al contatto successivo, al massimo ogni ora: non contattano mai GitHub.
