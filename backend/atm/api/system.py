@@ -12,10 +12,11 @@ import anyio
 import redis.asyncio
 from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, or_, select, update
 
-from atm import sessions
+from atm import app_release, sessions
 from atm.api import schemas
 from atm.api.devices import ONLINE_WINDOW
 from atm.config import get_settings
@@ -40,6 +41,29 @@ from atm.notify import notify
 from atm.security import encrypt_secret, hash_password
 
 router = APIRouter(prefix="/api/v1", tags=["system"])
+
+
+# --- companion ---------------------------------------------------------------------------------------
+
+
+@router.get("/app")
+def companion_release(_: CurrentUser) -> app_release.AppRelease | None:
+    """The version of the app that the phones are offered."""
+    return app_release.current()
+
+
+# Open to everybody: a new phone has no account yet, and the package holds nothing private.
+@router.get("/app/android-time-machine.apk")
+def companion_package() -> FileResponse:
+    release = app_release.current()
+    if release is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No app release on this server")
+    return FileResponse(
+        app_release.package_path(release),
+        media_type="application/vnd.android.package-archive",
+        filename=f"android-time-machine-{release.version_name}.apk",
+        headers={"X-Content-SHA256": release.sha256},
+    )
 
 
 # --- dashboard ---------------------------------------------------------------------------------------

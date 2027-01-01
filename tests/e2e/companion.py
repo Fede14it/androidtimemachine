@@ -120,10 +120,10 @@ def screen(phone: Phone) -> str:
 
 def tap(phone: Phone, *labels: str, seconds: int = 60, scroll: bool = False, beside: str = "") -> None:
     """Touches the first of these texts that appears, as a person would, once `beside` is on screen too."""
-    seen = ""
+    seen, start, end = "", "1000", "600"
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        seen = screen(phone)
+        before, seen = seen, screen(phone)
         for label in labels if beside.lower() in seen.lower() else ():
             pattern = (
                 rf'text="{re.escape(label)}"[^>]*enabled="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
@@ -132,8 +132,11 @@ def tap(phone: Phone, *labels: str, seconds: int = 60, scroll: bool = False, bes
                 left, top, right, bottom = map(int, found.groups())
                 phone.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
                 return
-        if scroll:
-            phone.shell("input", "swipe", "300", "1000", "300", "600", "300")
+        # Nothing can be read while the screen moves: scrolling then would pass over what is looked for.
+        if scroll and seen:
+            if seen == before:
+                start, end = end, start  # The end of the page.
+            phone.shell("input", "swipe", "300", start, "300", end, "800")
         time.sleep(1)
     raise SystemExit(f"{labels} never appeared:\n{seen}")
 
@@ -223,7 +226,9 @@ def qr_codes(server: Server, phone: Phone, expected: int) -> list[dict[str, Any]
         if len(codes := server.json("/devices/wireless-pairings")) == expected:
             return codes
         time.sleep(1)
-    raise SystemExit(f"QR codes: {len(codes)}, not {expected}: {re.findall(r'text="([^"]+)"', screen(phone))}")
+    raise SystemExit(
+        f"QR codes: {len(codes)}, not {expected}: {re.findall(r'text="([^"]+)"', screen(phone))}"
+    )
 
 
 def pair_with_qr_code(server: Server, phone: Phone) -> None:
@@ -270,7 +275,9 @@ def pair_with_code(phone: Phone) -> None:
         raise SystemExit(f"the notification for the code is missing:\n{shade}")
     # Below other notifications it is folded, and its button appears by unfolding it.
     if 'text="Scrivi il codice"' not in shade:
-        unfold = next(node for node in shade.split(title)[1].split("<node") if 'content-desc="Expand"' in node)
+        unfold = next(
+            node for node in shade.split(title)[1].split("<node") if 'content-desc="Expand"' in node
+        )
         phone.shell("input", "tap", *bounds_centre(unfold))
     tap(phone, "Scrivi il codice")
     time.sleep(2)
@@ -376,6 +383,62 @@ def restore_chats(server: Server, phone: Phone, device: str) -> None:
     step("copia delle chat di WhatsApp ripristinata con i suoi nomi, quella presente messa da parte")
 
 
+def update_app(server: Server, phone: Phone, device: str, package: Path, data: Path) -> None:
+    """A release appears on the server: the app leaves the person alone, then replaces itself without a question."""
+    content = package.read_bytes()
+    release = {
+        "version_code": 99_000_000, "version_name": "99.0.0",
+        "size": len(content), "sha256": hashlib.sha256(content).hexdigest(),
+    }  # fmt: skip
+    folder = data / "companion"
+    folder.mkdir(exist_ok=True)
+    (folder / f"{release['sha256']}.apk").write_bytes(content)
+    (folder / "release.json").write_text(json.dumps(release))
+    assert server.json("/app") == release
+
+    def installed() -> str:
+        found = re.search(r"versionName=(\S+)", phone.shell("dumpsys", "package", PACKAGE))
+        return found[1] if found else ""
+
+    before = installed()
+    # Without it Android asks even an app that replaces itself.
+    phone.shell("appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
+    assert before != "99.0.0"
+    phone.shell("am", "force-stop", PACKAGE)
+    phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
+    for _ in range(60):
+        if "Aggiorna ora" in screen(phone):
+            break
+        time.sleep(1)
+    else:
+        raise SystemExit(f"the update is not offered: {re.findall(r'text="([^"]+)"', screen(phone))}")
+    time.sleep(20)
+    assert installed() == before, "the app replaced itself while the person was looking at it"
+    phone.shell("input", "keyevent", "HOME")
+    for _ in range(80):
+        if installed() == "99.0.0":
+            break
+        time.sleep(3)
+    else:
+        log = phone.adb("logcat", "-d", "-t", "5000", check=False)
+        ours = [
+            line
+            for line in log.splitlines()
+            if re.search(r"WM-|timemachine|PackageInst|UpdateWorker", line) and "/data/" not in line
+        ]
+        jobs = phone.shell("dumpsys", "jobscheduler", PACKAGE)[-6000:]
+        state = phone.shell("run-as", PACKAGE, "grep", "update", "shared_prefs/companion.xml", check=False)
+        raise SystemExit("\n".join(["the app did not update itself", state, jobs, *ours[-150:]]))
+    phone.shell("am", "start", "-W", "-n", f"{PACKAGE}/.ui.MainActivity")
+    for _ in range(60):
+        state = server.json(f"/devices/{device}")
+        if state["info"].get("app_version") == "99.0.0":
+            break
+        time.sleep(1)
+    assert (state["status"], state["info"]["app_version"]) == ("approved", "99.0.0"), state["info"]
+    step(f"app aggiornata da sola dalla {before} alla 99.0.0, ancora associata")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", default="http://127.0.0.1:8080")
@@ -386,6 +449,8 @@ def main() -> None:
     parser.add_argument("--tests", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="where to write the id of the last backup")
     parser.add_argument("--screenshots", type=Path, required=True)
+    parser.add_argument("--update", type=Path, help="a newer version of the app, with the same signature")
+    parser.add_argument("--data", type=Path, help="the data folder of the server, to put it there")
     options = parser.parse_args()
     server = Server(options.server, options.user)
     phone = Phone(options.serial)
@@ -471,7 +536,9 @@ def main() -> None:
     steps = [b for b in server.json(f"/backups?device_id={device['id']}") if b["partial"]]
     assert steps, "the first backup is larger than ATM_CHECKPOINT_BYTES, but was not archived in steps"
     assert all(b["status"] == "published" and b["file_count"] < first["file_count"] for b in steps), steps
-    step(f"primo backup in {len(steps) + 1} tappe: {first['file_count']} file, contatti, messaggi, chiamate, calendario e app")
+    step(
+        f"primo backup in {len(steps) + 1} tappe: {first['file_count']} file, contatti, messaggi, chiamate, calendario e app"
+    )
 
     # Scenarios 3, 4 and 5: only changes travel, and old states stay.
     phone.shell("sh", "-c", "echo seconda versione > '/sdcard/Documents/nota è.txt'")
@@ -548,6 +615,8 @@ def main() -> None:
     options.screenshots.mkdir(exist_ok=True)
     phone.adb("pull", "/data/local/tmp/app.png", str(options.screenshots / "app.png"))
     options.output.write_text(third["id"])
+    if options.update:
+        update_app(server, phone, device["id"], options.update, options.data)
 
 
 if __name__ == "__main__":

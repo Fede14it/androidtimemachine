@@ -43,6 +43,10 @@ interface CompanionApi {
     @POST("api/device/v1/heartbeat")
     suspend fun heartbeat(@Header("Authorization") auth: String, @Body body: HeartbeatRequest): HeartbeatResponse
 
+    @Streaming
+    @GET("api/v1/app/android-time-machine.apk")
+    suspend fun appPackage(): ResponseBody
+
     @POST("api/device/v1/backups")
     suspend fun start(@Header("Authorization") auth: String, @Body body: StartRequest): StartResponse
 

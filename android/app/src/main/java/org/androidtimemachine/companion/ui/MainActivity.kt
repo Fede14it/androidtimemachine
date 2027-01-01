@@ -83,6 +83,16 @@ import org.androidtimemachine.companion.restore.RestoreTarget
 import org.androidtimemachine.companion.restore.StoreApp
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as CompanionApp).onScreen = true
+    }
+
+    override fun onStop() {
+        (application as CompanionApp).onScreen = false
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -177,6 +187,14 @@ private fun Ready(model: MainViewModel, state: UiState, visits: Int) {
     val runs by model.runs.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    state.update?.let { release ->
+        Section(stringResource(R.string.update_title)) {
+            Text(stringResource(R.string.update_help, release.versionName))
+            state.updateError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (state.updating) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Button(onClick = { model.updateNow(release) }, enabled = progress == null && !state.updating) { Text(stringResource(R.string.update_now)) }
+        }
+    }
     for (id in state.restores) {
         Section(stringResource(R.string.restore_title)) {
             Text(stringResource(R.string.restore_help))
@@ -482,6 +500,9 @@ private fun Permissions(policy: Policy, visits: Int) {
             add(PermissionRow(R.string.permission_battery, context.isBatteryUnrestricted()) {
                 context.open(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
             })
+            add(PermissionRow(R.string.permission_install, context.packageManager.canRequestPackageInstalls()) {
+                context.open(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+            })
             fun runtime(label: Int, permissions: List<String>, needed: Boolean = true) {
                 val settings = permissions.any { it in blocked }
                 add(PermissionRow(label, context.isGranted(permissions), needed, settings) {
@@ -509,6 +530,7 @@ private fun Permissions(policy: Policy, visits: Int) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(row.label))
                     if (row.label == R.string.permission_battery) Hint(stringResource(R.string.permission_battery_help))
+                    if (row.label == R.string.permission_install) Hint(stringResource(R.string.permission_install_help))
                     if (!row.needed) Hint(stringResource(R.string.permission_not_needed))
                     if (row.blocked && !row.granted) Hint(stringResource(R.string.permission_blocked))
                 }

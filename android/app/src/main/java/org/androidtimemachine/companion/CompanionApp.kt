@@ -15,6 +15,10 @@ class CompanionApp : Application() {
     val server by lazy { ServerClient(preferences) }
     val staging by lazy { Staging(File(noBackupFilesDir, "restore")) }
 
+    /** Whether the person has the app in front of them. */
+    @Volatile
+    var onScreen = false
+
     override fun onCreate() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).createNotificationChannels(

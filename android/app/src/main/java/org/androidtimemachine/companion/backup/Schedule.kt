@@ -24,6 +24,7 @@ import org.androidtimemachine.companion.net.HeartbeatRequest
 import org.androidtimemachine.companion.net.HeartbeatResponse
 import org.androidtimemachine.companion.net.Policy
 import org.androidtimemachine.companion.net.ServerClient
+import org.androidtimemachine.companion.update.UpdateWorker
 
 /** Plans work with WorkManager. Times are wishes: Doze and the constraints decide the actual moment. */
 object Schedule {
@@ -84,6 +85,7 @@ object Schedule {
         WorkManager.getInstance(context).run {
             cancelUniqueWork(PERIODIC)
             cancelUniqueWork(SYNC)
+            cancelUniqueWork(UpdateWorker.WORK)
         }
     }
 
@@ -109,6 +111,7 @@ object Schedule {
             app.preferences.policyJson = policy
             apply(app, answer.policy)
         }
+        UpdateWorker.offer(app, answer.appRelease, answer.policy)
         return answer
     }
 }

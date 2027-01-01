@@ -50,7 +50,20 @@ data class HeartbeatRequest(
 )
 
 @Serializable
-data class HeartbeatResponse(val policy: Policy, val restores: List<String>)
+data class HeartbeatResponse(
+    val policy: Policy,
+    val restores: List<String>,
+    /** The version of this app that the server has, or null. It may be the one installed, or an older one. */
+    @SerialName("app_release") val appRelease: AppRelease? = null,
+)
+
+@Serializable
+data class AppRelease(
+    @SerialName("version_code") val versionCode: Long,
+    @SerialName("version_name") val versionName: String,
+    val size: Long,
+    val sha256: String,
+)
 
 @Serializable
 data class Policy(

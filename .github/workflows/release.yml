@@ -1,0 +1,136 @@
+name: Release
+
+# After every merge that passes the CI: a new version of the app, of the server or of both, only if they changed.
+# See docs/RELEASES.md.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+env:
+  COMMIT: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  changes:
+    # Not for pull requests, whose branch may be called main too.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.versions.outputs.app }}
+      server: ${{ steps.versions.outputs.server }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.COMMIT }}", fetch-depth: 0, persist-credentials: false }
+      - id: versions
+        env:
+          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE != '' }}
+        run: |
+          app=$(scripts/next-version.sh app)
+          server=$(scripts/next-version.sh server)
+          if [ -n "$app" ] && [ "$HAS_KEY" != true ]; then
+            echo "::warning::App $app not released: the signing key is missing, see docs/RELEASES.md"
+            app=
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "server=$server" >> "$GITHUB_OUTPUT"
+          echo "App: ${app:-nothing to release}. Server: ${server:-nothing to release}." >> "$GITHUB_STEP_SUMMARY"
+
+  app-build:
+    needs: changes
+    if: needs.changes.outputs.app != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.COMMIT }}", persist-credentials: false }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-disabled: true }
+      - run: ./gradlew --no-daemon assembleRelease
+        working-directory: android
+        env:
+          ATM_APP_VERSION: ${{ needs.changes.outputs.app }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 3
+
+  # On its own, so that the key never meets the plugins and the libraries of the build.
+  app-release:
+    needs: [changes, app-build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.COMMIT }}", persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: app-unsigned, path: unsigned }
+      - name: Sign
+        shell: bash  # With pipefail.
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          LINEAGE: ${{ secrets.ANDROID_KEY_LINEAGE }}
+          ATM_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ATM_KEYSTORE: ${{ runner.temp }}/atm.jks
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE" | base64 -d > "$ATM_KEYSTORE"
+          if [ -n "$LINEAGE" ]; then
+            export ATM_KEY_LINEAGE="$RUNNER_TEMP/key-lineage"
+            printf '%s' "$LINEAGE" | base64 -d > "$ATM_KEY_LINEAGE"
+          fi
+          scripts/sign-app.sh unsigned/app-release-unsigned.apk android-time-machine.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -f "$ATM_KEYSTORE" "$RUNNER_TEMP/key-lineage"
+      # The servers look for the latest release, so only the ones of the app are marked so.
+      - run: >-
+          gh release create "app-v$VERSION" android-time-machine.apk --repo "$GITHUB_REPOSITORY" --target "$COMMIT"
+          --title "App $VERSION" --generate-notes --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.changes.outputs.app }}
+
+  server:
+    needs: changes
+    if: needs.changes.outputs.server != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.changes.outputs.server }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.COMMIT }}", persist-credentials: false }
+      - name: Build and publish the images
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          images=ghcr.io/${GITHUB_REPOSITORY,,}
+          for part in backend frontend; do
+            docker build --pull --build-arg "ATM_SERVER_VERSION=$VERSION" -t "$images-$part:$VERSION" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$COMMIT" \
+              --label org.opencontainers.image.licenses=AGPL-3.0-or-later "$part"
+          done
+          # Together, once both exist.
+          for tag in "$VERSION" "${VERSION%.*}" latest; do
+            for part in backend frontend; do
+              docker tag "$images-$part:$VERSION" "$images-$part:$tag"
+              docker push "$images-$part:$tag"
+            done
+          done
+          docker logout ghcr.io
+      - run: >-
+          gh release create "server-v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$COMMIT"
+          --title "Server $VERSION" --generate-notes --latest=false

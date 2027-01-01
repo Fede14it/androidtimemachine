@@ -8,8 +8,10 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// The release key stays out of the repository: see docs/ANDROID.md.
-val releaseKeystore: String? = System.getenv("ATM_KEYSTORE")
+// Given by the release workflow, which counts the last number; android/version has the first two.
+val release: List<Int>? = System.getenv("ATM_APP_VERSION")?.let { version ->
+    version.split('.').map(String::toInt).also { numbers -> require(numbers.size == 3 && numbers.all { it in 0..999 }) { version } }
+}
 
 android {
     namespace = "org.androidtimemachine.companion"
@@ -19,26 +21,20 @@ android {
         applicationId = "org.androidtimemachine.companion"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = release?.let { (major, minor, build) -> major * 1_000_000 + minor * 1000 + build } ?: 1
+        versionName = release?.joinToString(".") ?: "${rootDir.resolve("version").readText().trim()}-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    signingConfigs {
-        if (releaseKeystore != null) {
-            create("release") {
-                storeFile = file(releaseKeystore)
-                storePassword = System.getenv("ATM_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ATM_KEY_ALIAS")
-                keyPassword = System.getenv("ATM_KEY_PASSWORD")
-            }
-        }
-    }
-
     buildTypes {
+        // Read by SelfUpdate in the packages it is offered.
+        debug {
+            manifestPlaceholders["kind"] = "test"
+        }
         release {
+            manifestPlaceholders["kind"] = "published"
+            // Signed afterwards by scripts/sign-app.sh: the key never enters the build.
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release")
         }
     }
 

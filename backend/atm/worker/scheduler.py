@@ -9,6 +9,7 @@ from datetime import timedelta
 from sqlalchemy import delete, or_, select, text
 from sqlalchemy.orm import Session
 
+from atm import app_release
 from atm.config import get_settings
 from atm.db import session_scope
 from atm.engine import snapshot, store
@@ -48,6 +49,13 @@ def tick() -> None:
         _warn_about_space(db)
         _clean_up(db)
     store.evict_cache()
+    # Outside of the transaction: the download may last minutes.
+    if release := app_release.check_if_due():
+        with session_scope() as db:
+            notify(
+                db, "app_release", f"Nuova versione dell'app: {release.version_name}",
+                body="I telefoni si aggiornano da soli al prossimo contatto con il server.",
+            )  # fmt: skip
 
 
 def _schedule_maintenance(db: Session) -> None:

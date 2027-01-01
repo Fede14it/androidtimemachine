@@ -17,6 +17,9 @@ COPY --from=build /app /app
 WORKDIR /app
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 HOME=/tmp
 USER 10001:10001
+# Last, so that a new number does not rebuild anything.
+ARG ATM_SERVER_VERSION=
+ENV ATM_SERVER_VERSION=$ATM_SERVER_VERSION
 EXPOSE 8000
 # A single process: chunk uploads are serialized with in-process locks (atm/api/companion.py).
 CMD ["uvicorn", "atm.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--forwarded-allow-ips", "*"]

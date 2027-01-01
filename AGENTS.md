@@ -38,6 +38,8 @@ Le prove con l'emulatore richiedono KVM; la sequenza esatta è in `.github/workf
 - I test usano PostgreSQL, Valkey e restic veri.
 - Il telefono non deve poter eliminare backup. Un ripristino non sovrascrive senza consenso.
 - Lo schema cambia solo con una migrazione Alembic (`uv run alembic revision --autogenerate -m "..."`).
+- Il terzo numero di versione lo sceglie il flusso di release; i primi due sono in `android/version` e `backend/version`
+  ([docs/RELEASES.md](docs/RELEASES.md)).
 - Le dipendenze devono essere compatibili con AGPL-3.0. Nell'app Android niente librerie proprietarie.
 - Nessun dato personale, indirizzo reale o segreto nel repository.
 

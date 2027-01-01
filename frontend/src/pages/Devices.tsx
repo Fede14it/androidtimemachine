@@ -10,10 +10,14 @@ import { formatBytes, formatDate, formatRelative } from '@/lib/format'
 import { DEVICE_STATUS, INTEGRITY, permissionBadge, PERMISSIONS } from '@/lib/labels'
 import { useDevices } from '@/lib/selection'
 
+type AppRelease = { version_code: number; version_name: string; size: number; sha256: string }
+const useAppRelease = () => useQuery({ queryKey: ['app-release'], queryFn: () => api<AppRelease | null>('/app') })
+
 type Enrollment = { id: string; expires_at: string; server_url: string; token: string; qr_payload: string }
 
 function EnrollDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
+  const release = useAppRelease().data
   const enrollment = useQuery({
     queryKey: ['new-enrollment'], queryFn: () => api<Enrollment>('/devices/enrollments', 'POST'),
     staleTime: Infinity, gcTime: 0, refetchOnMount: false,
@@ -33,7 +37,8 @@ function EnrollDialog({ onClose }: { onClose: () => void }) {
         ) : (
           <div className="space-y-4 text-sm">
             <ol className="list-decimal space-y-1 pl-5 text-muted">
-              <li>{t('Installa l’app Android Time Machine sul telefono.')}</li>
+              <li>{t('Installa l’app Android Time Machine sul telefono.')}
+                {release && <> <a className="text-primary underline" href="/api/v1/app/android-time-machine.apk">{t('Scarica l’app')} {release.version_name}</a> ({formatBytes(release.size)}). {t('Sul telefono apri')} <span className="break-all">{data.server_url}/api/v1/app/android-time-machine.apk</span></>}</li>
               <li>{t('Tocca “Associa” e inquadra il codice.')}</li>
               <li>{t('Torna qui e approva il dispositivo.')}</li>
             </ol>
@@ -62,13 +67,14 @@ function DeviceDialog({ device, onClose }: { device: Device; onClose: () => void
     mutationFn: ({ path, method, body }: { path: string; method: string; body?: unknown }) => api(`/devices/${device.id}${path}`, method, body),
     onSuccess: () => { setConfirming(false); setUsername(''); void client.invalidateQueries() },
   })
+  const release = useAppRelease().data
   const info = device.info as Record<string, string | number | boolean | undefined>
   const rows: [string, string | undefined][] = [
     ['Modello', [info.manufacturer, info.model].filter(Boolean).join(' ')], ['Android', info.android_version?.toString()],
     ['One UI', info.one_ui_version?.toString()], ['Patch di sicurezza', info.security_patch?.toString()],
     ['Memoria', info.storage_total_bytes ? `${formatBytes(Number(info.storage_used_bytes))} / ${formatBytes(Number(info.storage_total_bytes))}` : undefined],
     ['Batteria', info.battery_percent === undefined ? undefined : `${info.battery_percent}%${info.charging ? ` (${t('in carica')})` : ''}`],
-    ['Versione app', info.app_version?.toString()], ['Ultimo contatto', formatDate(device.last_seen_at)],
+    ['Versione app', info.app_version && release && release.version_name !== info.app_version ? `${info.app_version} (${t('sul server')} ${release.version_name})` : info.app_version?.toString()], ['Ultimo contatto', formatDate(device.last_seen_at)],
     ['Ultimo controllo del repository', formatDate(device.repository?.last_check_at)],
   ]
   return (

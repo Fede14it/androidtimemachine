@@ -28,7 +28,8 @@ Per scaricare un file si chiede un link temporaneo con `POST /files/{id}/ticket`
 | --- | --- | --- |
 | Associazione | `POST /enroll` | Codice monouso; il telefono resta in attesa di approvazione |
 | Rinnovo | `POST /token` | Ogni token di rinnovo viene sostituito |
-| Stato | `POST /heartbeat` | Risponde con impostazioni e ripristini in attesa |
+| Stato | `POST /heartbeat` | Risponde con impostazioni, ripristini in attesa e versione dell'app disponibile (`app_release`, o `null`) |
+| Aggiornamento | `GET /api/v1/app/android-time-machine.apk` | Senza autenticazione; hash e dimensione sono in `app_release` |
 | Inizio | `POST /backups` | Categorie incluse ed escluse, con il motivo |
 | Annuncio | `POST /backups/{id}/entries` | Al massimo 2000 file; risponde con i soli contenuti mancanti |
 | Invio | `PUT /backups/{id}/content/{sha256}?offset=N` | Un blocco, con `X-Chunk-SHA256` |

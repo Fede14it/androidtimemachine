@@ -61,6 +61,11 @@ class Settings(BaseSettings):
     virtual_url: str | None = None
     virtual_token: SecretStr | None = None
     docs_enabled: bool = True
+    # Where the releases of the companion are published. Empty: the phones are not offered any.
+    github_repository: str | None = "Fede14it/androidtimemachine"
+    # Needed only while that repository is private.
+    github_token: SecretStr | None = None
+    github_api: str = "https://api.github.com"
 
     @field_validator("secret_key", "master_key")
     @classmethod
@@ -72,6 +77,7 @@ class Settings(BaseSettings):
     @field_validator(
         "staging_dir", "cache_dir", "admin_username", "admin_password", "oidc_issuer", "oidc_client_id",
         "oidc_client_secret", "oidc_allowed_group", "metrics_token", "virtual_url", "virtual_token",
+        "github_repository", "github_token",
         mode="before",
     )  # fmt: skip
     @classmethod
