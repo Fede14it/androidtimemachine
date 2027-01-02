@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/Fede14it/androidtimemachine/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Fede14it/androidtimemachine/actions/workflows/ci.yml?query=branch%3Amain)
 [![Ultima versione del server](https://img.shields.io/github/v/release/Fede14it/androidtimemachine?filter=server-v*&label=server)](https://github.com/Fede14it/androidtimemachine/releases)
+[![Ultima versione dell'app](https://img.shields.io/github/v/release/Fede14it/androidtimemachine?filter=app-v*&label=app)](https://github.com/Fede14it/androidtimemachine/releases/latest/download/android-time-machine.apk)
 [![Licenza AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 Backup incrementali e versionati dei telefoni Android su un server tuo, con cronologia completa, recupero dei
@@ -53,6 +54,7 @@ docker compose up -d --build --wait
 ```
 
 Salva una copia di `ATM_MASTER_KEY` fuori dal server: senza quella chiave i backup sono illeggibili.
+Sul telefono scarica e installa [l'ultimo APK](https://github.com/Fede14it/androidtimemachine/releases/latest/download/android-time-machine.apk), firmato.
 Poi apri la dashboard, tocca **Dispositivi → Associa telefono** e inquadra il codice con l'app.
 
 ## Documentazione

@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/Fede14it/androidtimemachine/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Fede14it/androidtimemachine/actions/workflows/ci.yml?query=branch%3Amain)
 [![Latest server release](https://img.shields.io/github/v/release/Fede14it/androidtimemachine?filter=server-v*&label=server)](https://github.com/Fede14it/androidtimemachine/releases)
+[![Latest app release](https://img.shields.io/github/v/release/Fede14it/androidtimemachine?filter=app-v*&label=app)](https://github.com/Fede14it/androidtimemachine/releases/latest/download/android-time-machine.apk)
 [![AGPL-3.0 license](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 Incremental, versioned backups of your Android phones on your own server, with the full history, recovery of single
@@ -51,6 +52,7 @@ docker compose up -d --build --wait
 ```
 
 Keep a copy of `ATM_MASTER_KEY` outside the server: without that key the backups cannot be read.
+On the phone, download and install [the latest APK](https://github.com/Fede14it/androidtimemachine/releases/latest/download/android-time-machine.apk), already signed.
 Then open the dashboard, tap **Dispositivi → Associa telefono** (Devices → Pair phone) and scan the code with the app.
 
 ## Documentation (in Italian)
