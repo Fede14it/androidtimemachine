@@ -1,7 +1,26 @@
 # Android Time Machine
 
+**Italiano** · [English](README.en.md)
+
+[![CI](https://github.com/Fede14it/androidtimemachine/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Fede14it/androidtimemachine/actions/workflows/ci.yml?query=branch%3Amain)
+[![Ultima versione del server](https://img.shields.io/github/v/release/Fede14it/androidtimemachine?filter=server-v*&label=server)](https://github.com/Fede14it/androidtimemachine/releases)
+[![Ultima versione dell'app](https://img.shields.io/github/v/release/Fede14it/androidtimemachine?filter=app-v*&label=app)](https://github.com/Fede14it/androidtimemachine/releases/latest/download/android-time-machine.apk)
+[![Licenza AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+
 Backup incrementali e versionati dei telefoni Android su un server tuo, con cronologia completa, recupero dei
 singoli file e una dashboard web in italiano. Funziona senza root e senza servizi cloud.
+
+> **English summary.** Incremental, versioned backups of your Android phones on your own server: no root, no cloud.
+> Browse any past backup as if it were the phone of that day, compare two dates and restore single files. The app, the
+> dashboard and the detailed documentation are in Italian for now. Start from [README.en.md](README.en.md).
+
+![Dall'associazione del telefono al confronto tra due backup](docs/images/demo.gif)
+
+| Dashboard | Galleria di un backup | Differenze tra due date |
+| --- | --- | --- |
+| [![Dashboard](docs/images/dashboard.png)](docs/images/dashboard.png) | [![Galleria di un backup](docs/images/gallery.png)](docs/images/gallery.png) | [![Differenze tra due date](docs/images/compare.png)](docs/images/compare.png) |
+
+Le immagini mostrano un telefono dimostrativo con dati inventati.
 
 > Progetto in sviluppo. [ROADMAP.md](ROADMAP.md) distingue ciò che è stato verificato da ciò che manca.
 
@@ -35,6 +54,7 @@ docker compose up -d --build --wait
 ```
 
 Salva una copia di `ATM_MASTER_KEY` fuori dal server: senza quella chiave i backup sono illeggibili.
+Sul telefono scarica e installa [l'ultimo APK](https://github.com/Fede14it/androidtimemachine/releases/latest/download/android-time-machine.apk), firmato.
 Poi apri la dashboard, tocca **Dispositivi → Associa telefono** e inquadra il codice con l'app.
 
 ## Documentazione
