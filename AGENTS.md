@@ -33,6 +33,7 @@ Le prove con l'emulatore richiedono KVM; la sequenza esatta è in `.github/workf
 ## Regole
 
 - Documentazione e interfaccia in italiano; codice, nomi e commenti in inglese.
+- `README.en.md` è la versione inglese del README: si aggiornano insieme.
 - Niente successi simulati: se una cosa non è possibile, l'interfaccia lo dice e spiega perché.
 - Una funzione è «fatta» nella roadmap solo dopo una prova eseguita, indicata in `docs/TESTING.md`.
 - I test usano PostgreSQL, Valkey e restic veri.
